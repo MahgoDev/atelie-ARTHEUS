@@ -1,6 +1,8 @@
 /* Cache descartável de miniaturas. Nunca contém tokens ou originais. */
 const DB = 'artheus-acervo-thumbnails-v1';
 const STORE = 'thumbnails';
+const SNAPSHOT_STORE = 'snapshots';
+const SNAPSHOT_TTL = 24 * 60 * 60 * 1000;
 const MAX_BYTES = 100 * 1024 * 1024;
 const MAX_ITEMS = 1500;
 const MAX_THUMB = 2 * 1024 * 1024;
@@ -13,11 +15,31 @@ function openDB() {
     if (!globalThis.indexedDB) return Promise.reject(Error('IndexedDB indisponível'));
     if (!opening) {
         opening = new Promise((resolve, reject) => {
-            const r = indexedDB.open(DB, 1);
+            const r = indexedDB.open(DB, 2);
             r.onupgradeneeded = () => {
-                const store = r.result.createObjectStore(STORE, { keyPath: 'key' });
-                store.createIndex('account', 'account');
-            };
+
+    const db = r.result;
+
+    // Preserva a estrutura de miniaturas existente.
+    if (!db.objectStoreNames.contains(STORE)) {
+
+        const store = db.createObjectStore(
+            STORE,
+            { keyPath: 'key' }
+        );
+
+        store.createIndex('account', 'account');
+    }
+
+    // Cria a estrutura de metadados do acervo.
+    if (!db.objectStoreNames.contains(SNAPSHOT_STORE)) {
+
+        db.createObjectStore(
+            SNAPSHOT_STORE,
+            { keyPath: 'account' }
+        );
+    }
+};
             r.onerror = () => reject(r.error);
             r.onblocked = () => reject(Error('Cache indisponível'));
             r.onsuccess = () => {
@@ -30,13 +52,13 @@ function openDB() {
     return opening;
 }
 
-function transaction(db, mode, run) {
+function transaction(db, mode, run, storeName = STORE) {
     return new Promise((resolve, reject) => {
-        const tx = db.transaction(STORE, mode);
+        const tx = db.transaction(storeName, mode);
         let result;
         tx.oncomplete = () => resolve(result);
         tx.onabort = () => reject(tx.error || Error('Cache interrompido'));
-        try { run(tx.objectStore(STORE), value => { result = value; }); }
+        try { run(tx.objectStore(storeName), value => { result = value; }); }
         catch (err) { tx.abort(); reject(err); }
     });
 }
@@ -46,18 +68,47 @@ function validBlob(blob) {
 }
 
 async function purge(account) {
+
     try {
+
         const db = await openDB();
+
         await transaction(db, 'readwrite', store => {
-            const r = store.index('account').openKeyCursor(IDBKeyRange.only(account));
+
+            const r = store.index('account')
+                .openKeyCursor(IDBKeyRange.only(account));
+
             r.onsuccess = () => {
+
                 const c = r.result;
+
                 if (!c) return;
+
                 store.delete(c.primaryKey);
                 c.continue();
             };
         });
-    } catch { /* Falhas locais não impedem a desconexão. */ }
+
+    } catch {
+        // Uma falha local não impede a desconexão.
+    }
+
+    try {
+
+        const db = await openDB();
+
+        await transaction(
+            db,
+            'readwrite',
+            store => {
+                store.delete(account);
+            },
+            SNAPSHOT_STORE
+        );
+
+    } catch {
+        // Uma falha local não impede a desconexão.
+    }
 }
 
 // O ID é obtido do Google com o token ativo, nunca de um campo informado pelo artista.
@@ -157,4 +208,112 @@ export async function writeThumbnail(api, work, blob) {
         });
         return !api.signal.aborted;
     } catch { return false; }
+}
+
+function validSnapshot(data) {
+
+    return Boolean(
+        data &&
+        typeof data === 'object' &&
+        Array.isArray(data.galleries) &&
+        Array.isArray(data.works) &&
+        Array.isArray(data.warnings)
+    );
+}
+
+export async function writeSnapshot(api, data) {
+
+    if (!validSnapshot(data)) return false;
+
+    try {
+
+        const account = await identify(api);
+
+        if (!account || api.signal.aborted) {
+            return false;
+        }
+
+        const db = await openDB();
+
+        if (api.signal.aborted) return false;
+
+        await transaction(
+            db,
+            'readwrite',
+            store => {
+
+                store.put({
+                    account,
+                    schema: 1,
+                    saved: Date.now(),
+                    data
+                });
+
+            },
+            SNAPSHOT_STORE
+        );
+
+        return !api.signal.aborted;
+
+    } catch {
+
+        return false;
+
+    }
+}
+
+export async function readSnapshot(api) {
+
+    try {
+
+        const account = await identify(api);
+
+        if (!account || api.signal.aborted) {
+            return null;
+        }
+
+        const db = await openDB();
+
+        if (api.signal.aborted) return null;
+
+        const row = await transaction(
+            db,
+            'readonly',
+            (store, done) => {
+
+                const r = store.get(account);
+
+                r.onsuccess = () => {
+                    done(r.result);
+                };
+
+            },
+            SNAPSHOT_STORE
+        );
+
+        if (api.signal.aborted || !row) {
+            return null;
+        }
+
+        if (
+            row.schema !== 1 ||
+            !Number.isFinite(row.saved) ||
+            Date.now() - row.saved > SNAPSHOT_TTL ||
+            !validSnapshot(row.data)
+        ) {
+
+            return null;
+
+        }
+
+        return {
+            data: row.data,
+            saved: row.saved
+        };
+
+    } catch {
+
+        return null;
+
+    }
 }

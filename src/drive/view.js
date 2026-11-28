@@ -5,35 +5,51 @@ import { Collection, states } from './collection.js';
 import { observeImages, resizeImage, validateFile, prepareThumbnail, persistRemoteThumbnail, loadOriginal } from './images.js';
 import { esc, heading } from '../ui.js';
 import { icon } from '../icons.js';
+import { writeSnapshot, readSnapshot } from './cache.js';
+
 const idKey = 'atelier-drive-client-id';
 const button = (action, label, primary = false) => `<button type="button" class="btn ${primary ? 'primary' : ''}" data-action="${action}">${esc(label)}</button>`;
 const attrs = (value, selected) => value === selected ? ' selected' : '';
 const option = (v, label, selected) => `<option value="${esc(v)}"${attrs(v, selected)}>${esc(label)}</option>`;
-function configuredId() { try {
-    return GOOGLE_CLIENT_ID || localStorage.getItem(idKey) || '';
+
+function configuredId() {
+    try {
+        return GOOGLE_CLIENT_ID || localStorage.getItem(idKey) || '';
+    }
+    catch {
+        return GOOGLE_CLIENT_ID;
+    }
 }
-catch {
-    return GOOGLE_CLIENT_ID;
-} }
 const explain = err => err instanceof TypeError ? 'Não foi possível alcançar o Google Drive. Confira a conexão e atualize o acervo.' : (err.message || 'Não foi possível concluir a operação.');
+
 export function mountAcervo(root) {
     let alive = true, generation = 0, collection = null, data = { galleries: [], works: [], warnings: [] }, galleryId = '';
     let synced = 0, busy = false, identityReady = !!globalThis.google?.accounts?.oauth2, loadError = '';
     let unwatch = () => { }, modal = null;
+    let batchLastTags = null;
     let search = '', status = '', favorites = false, order = 'desc';
     const subscriptions = new AbortController();
     const on = (el, event, fn) => el.addEventListener(event, fn, { signal: subscriptions.signal });
     const current = g => alive && generation === g;
     const selected = () => data.galleries.find(x => x.id === galleryId);
     const btns = (html) => '<div class="actions">' + html + '</div>';
-    const showStatus = (text, error = false) => { const p = root.querySelector('[data-status]'); if (p) {
-        p.textContent = text;
-        p.classList.toggle('error', error);
-    } };
+    const showStatus = (text, error = false) => {
+        const p = root.querySelector('[data-status]');
+        if (p) {
+            p.textContent = text;
+            p.classList.toggle('error', error);
+        }
+    };
     const summary = () => heading('Acervo artístico', 'Meu Acervo', 'Suas galerias de ilustração, guardadas no seu Google Drive.');
+
     function closeModal() {
         if (!modal)
             return;
+        if (modal.batchRunning && session.connected) {
+            modal.el.querySelector('[data-feedback]').textContent =
+                'Aguarde o envio atual ou utilize o botão de interrupção.';
+            return;
+        }
         const old = modal;
         modal = null;
         old.alive = false;
@@ -41,8 +57,12 @@ export function mountAcervo(root) {
         old.el.close();
         old.el.remove();
     }
+
     function clear() {
         generation++;
+        batchLastTags = null;
+        if (modal)
+            modal.batchRunning = false;
         closeModal();
         unwatch();
         collection = null;
@@ -56,6 +76,7 @@ export function mountAcervo(root) {
         synced = 0;
         root.replaceChildren();
     }
+
     function loggedOut() {
         const id = configuredId();
         root.innerHTML = summary() + `<section class="panel drive-connect"><span class="drive-sigil" aria-hidden="true">${icon('prism', 36)}</span>
@@ -65,6 +86,7 @@ export function mountAcervo(root) {
       <p data-status role="status"></p></section>`;
         showStatus(session.message || loadError || (!navigator.onLine ? 'Sem internet. As ferramentas locais continuam disponíveis.' : 'Desconectado.'));
     }
+
     async function prepareGIS() {
         if (identityReady || !navigator.onLine)
             return;
@@ -79,6 +101,7 @@ export function mountAcervo(root) {
                 showStatus(loadError, true);
         }
     }
+
     async function connect() {
         const id = root.querySelector('#drive-client')?.value.trim() || configuredId();
         if (!validClientId(id)) {
@@ -102,15 +125,18 @@ export function mountAcervo(root) {
         }
         session.authorize(id, undefined, '');
     }
+
     function frame() {
         unwatch();
         root.innerHTML = summary() + `<div class="drive-bar"><span class="drive-state">Drive conectado</span><div class="actions">${button('refresh', 'Atualizar acervo')}${button('switch', 'Trocar de conta')}${button('disconnect', 'Desconectar')}</div></div><p data-status role="status"></p><div data-warnings></div><div data-content></div>`;
         const warnings = root.querySelector('[data-warnings]');
         warnings.textContent = data.warnings.join(' ');
     }
+
     function cardImage(work, label) {
         return work ? `<img alt="${esc(label)}" data-preview="${esc(work.id)}">` : icon('prism', 36);
     }
+
     function paint() {
         if (!alive || !session.connected)
             return;
@@ -127,7 +153,10 @@ export function mountAcervo(root) {
         }
         else {
             target.innerHTML = `<div class="actions">${button('back', '← Galerias')}${button('edit-gallery', 'Editar galeria')}</div>
-        <div class="section-title drive-title"><div><h2>${esc(g.name)}</h2><p>${esc(g.description || '')}</p></div>${button('upload', 'Adicionar obra', true)}</div>
+        <div class="section-title drive-title"><div><h2>${esc(g.name)}</h2><p>${esc(g.description || '')}</p></div><div class="actions">
+    ${button('upload', 'Adicionar obra', true)}
+    ${button('batch-upload', 'Importar várias obras')}
+</div></div>
         <div class="drive-filters"><label>Pesquisar<input id="drive-search" type="search" value="${esc(search)}" placeholder="Título ou tag"></label><label>Status<select id="drive-filter"><option value="">Todos</option>${states.map(s => option(s, s, status)).join('')}</select></label><label>Data da obra<select id="drive-order">${option('desc', 'Mais recentes', order)}${option('asc', 'Mais antigas', order)}</select></label><label class="check"><input type="checkbox" id="drive-favs" ${favorites ? 'checked' : ''}>Favoritas</label></div><div data-works></div>`;
             paintWorks();
             return;
@@ -135,8 +164,34 @@ export function mountAcervo(root) {
         watch();
         syncLabel();
     }
-    function syncLabel() { showStatus(busy ? 'Consultando o Drive…' : synced ? 'Atualizado às ' + new Date(synced).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + '.' : ''); }
-    function watch() { unwatch(); const g = generation; unwatch = observeImages(root, data.works, collection, () => current(g) && session.connected); }
+
+    function syncLabel() {
+        if (busy) {
+            showStatus(synced
+                ? 'Sincronizando acervo com o Google Drive…'
+                : 'Carregando acervo…');
+            return;
+        }
+        if (synced) {
+            const time = new Date(synced)
+                .toLocaleTimeString('pt-BR', {
+                hour: '2-digit',
+                minute: '2-digit'
+            });
+            showStatus('Acervo atualizado às ' + time + '.');
+            return;
+        }
+        showStatus('');
+    }
+
+    function watch() {
+        unwatch();
+        if (!collection || busy)
+            return;
+        const g = generation;
+        unwatch = observeImages(root, data.works, collection, () => current(g) && session.connected);
+    }
+
     function paintWorks() {
         const wrap = root.querySelector('[data-works]');
         if (!wrap)
@@ -148,35 +203,66 @@ export function mountAcervo(root) {
         watch();
         syncLabel();
     }
+
     async function refresh() {
         if (!session.connected || busy || !alive)
             return;
         const gen = generation;
         busy = true;
         showStatus('Consultando o Drive…');
+        const api = collection?.api || new DriveApi(session);
+        const valid = () => current(gen) &&
+            session.connected &&
+            !api.signal.aborted;
         try {
             if (!collection) {
-                const c = new Collection(new DriveApi(session));
+                // Recupera os metadados armazenados no IndexedDB.
+                const cached = await readSnapshot(api);
+                if (!valid())
+                    return;
+                if (cached) {
+                    data = cached.data;
+                    synced = cached.saved;
+                    // Exibe os dados anteriores enquanto consulta o Drive.
+                    paint();
+                }
+                // Inicializa a conexão com a estrutura do acervo.
+                const c = new Collection(api);
                 await c.initialize();
-                if (!current(gen))
+                if (!valid())
                     return;
                 collection = c;
             }
+            // Consulta os dados atualizados do Google Drive.
             const next = await collection.snapshot();
-            if (!current(gen))
+            if (!valid())
                 return;
+            // Substitui os dados antigos pelos atualizados.
             data = next;
             synced = Date.now();
             busy = false;
             paint();
+            // Atualiza o cache sem bloquear a interface.
+            void writeSnapshot(api, next);
         }
         catch (err) {
-            if (current(gen)) {
+            if (valid()) {
                 busy = false;
+                // Não mantém metadados antigos visíveis
+                // quando a atualização falha.
+                collection = null;
+                data = {
+                    galleries: [],
+                    works: [],
+                    warnings: []
+                };
+                synced = 0;
+                paint();
                 showStatus(explain(err), true);
             }
         }
     }
+
     function changed() {
         if (!alive)
             return;
@@ -188,6 +274,7 @@ export function mountAcervo(root) {
         frame();
         void refresh();
     }
+
     function dialog(title, html, wide = false) {
         closeModal();
         const el = document.createElement('dialog');
@@ -202,6 +289,7 @@ export function mountAcervo(root) {
         el.showModal();
         return d;
     }
+
     async function commit(d, operation) {
         if (!d.alive || d.saving)
             return;
@@ -229,6 +317,7 @@ export function mountAcervo(root) {
             d.saving = false;
         }
     }
+
     function galleryForm(g) {
         const works = data.works.filter(w => w.parents[0] === g?.id);
         const d = dialog(g ? 'Editar galeria' : 'Criar galeria', `<form><label>Nome da galeria<input name="title" maxlength="180" required value="${esc(g?.name)}"></label>
@@ -247,6 +336,7 @@ export function mountAcervo(root) {
                     void commit(d, () => collection.removeGallery(g));
             };
     }
+
     function workForm(work) {
         const info = work?.info || {}, today = new Date();
         const localDate = new Date(today.getTime() - today.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
@@ -260,8 +350,10 @@ export function mountAcervo(root) {
       <label>Anotações pessoais<textarea name="notes" maxlength="6000">${esc(info.notes)}</textarea></label>
       <div class="actions"><button class="btn primary">${work ? 'Salvar alterações' : 'Enviar ao Drive'}</button>${work ? button('remove', 'Enviar à lixeira') : ''}</div></form>`);
         let preview = '', selection = 0;
-        d.dispose = () => { if (preview)
-            URL.revokeObjectURL(preview); };
+        d.dispose = () => {
+            if (preview)
+                URL.revokeObjectURL(preview);
+        };
         const form = d.el.querySelector('form'), file = form.elements.file;
         if (file)
             file.onchange = async () => {
@@ -317,7 +409,8 @@ export function mountAcervo(root) {
                     feedback.textContent = 'Preparando miniatura…';
                     const thumb = await prepareThumbnail(service, saved, blob);
                     await persistRemoteThumbnail(service, saved, thumb);
-                } catch { /* A próxima visualização tentará novamente. */ }
+                }
+                catch { /* A próxima visualização tentará novamente. */ }
             });
         };
         if (work)
@@ -326,6 +419,332 @@ export function mountAcervo(root) {
                     void commit(d, () => collection.remove(work));
             };
     }
+
+    function batchForm() {
+        const today = new Date();
+        const localDate = new Date(today.getTime() -
+            today.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+        const d = dialog('Importar ilustrações', `
+            <form class="batch-form">
+                <button type="button" class="batch-drop" data-drop>
+                    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18H6a4 4 0 0 1-.5-8A6.5 6.5 0 0 1 18 9a4.5 4.5 0 0 1 1 9h-2M12 21V12m-4 4 4-4 4 4"/></svg>
+                    <strong>Selecione ou arraste suas ilustrações</strong>
+                    <span>PNG, JPEG e WebP · Até 32 MB por arquivo</span>
+                    <small data-batch-count aria-live="polite">Nenhum arquivo selecionado</small>
+                </button>
+                <input type="file" name="files" accept="image/png,image/jpeg,image/webp" multiple hidden>
+
+                <h3>Configurações em comum</h3>
+                <div class="batch-fields">
+                    <label>Galeria<select name="gallery">${data.galleries.map(g => option(g.id, g.name, galleryId)).join('')}</select></label>
+                    <label>Status<select name="status">${states.map(s => option(s, s.charAt(0).toUpperCase() + s.slice(1), 'finalizada')).join('')}</select></label>
+                </div>
+                <div class="batch-quality">
+                    <span>Qualidade do arquivo</span>
+                    <div><label><input type="radio" name="mode" value="original" checked> Original</label><label><input type="radio" name="mode" value="optimized"> Otimizada</label></div>
+                </div>
+                <div class="batch-tags">
+                    <label for="batch-tag-input">Tags aplicadas a todas as obras</label>
+                    <div data-tag-chips></div>
+                    <div class="batch-tag-entry"><input id="batch-tag-input" maxlength="60" list="batch-tag-history" placeholder="Adicionar nova tag" autocomplete="off"><button type="button" data-tag-add aria-label="Adicionar tag">+</button></div>
+                    <datalist id="batch-tag-history"></datalist>
+                    <button type="button" class="batch-history" data-tag-last>↶ &nbsp; Usar todas as últimas tags</button>
+                </div>
+                <hr>
+                <h3>Obras selecionadas</h3>
+                <div data-batch-list></div>
+                <progress data-batch-progress max="100" value="0" hidden></progress>
+                <button type="submit" class="btn primary batch-submit" disabled>Importar 0 ilustrações</button>
+                <button type="button" class="btn" data-batch-stop hidden>Parar após envio atual</button>
+            </form>
+        `);
+        d.el.classList.add('drive-batch');
+        const style = document.createElement('style');
+        style.textContent = `
+.drive-dialog.drive-batch{box-sizing:border-box;width:min(520px,96vw);max-width:96vw;max-height:96dvh;padding:13px;background:#1a1521;color:#eee8ee;border:1px solid #514259;border-radius:14px;font:13px/1.4 system-ui,sans-serif;overflow:auto}
+.drive-batch *{box-sizing:border-box}.drive-batch .batch-kicker{font-size:11px;color:#d7b676;margin:0 0 9px}.drive-batch .section-title{display:flex;justify-content:space-between;align-items:center;margin:0 0 8px}.drive-batch .section-title h2{font:700 18px/1.3 system-ui,sans-serif;margin:0;color:#eee8ee}.drive-batch .batch-form{display:grid;gap:11px;margin:0}.drive-batch h3{font:700 13px/1.4 system-ui,sans-serif;margin:0;color:#eee8ee}.drive-batch .batch-drop{display:flex;flex-direction:column;gap:6px;align-items:center;justify-content:center;width:100%;min-height:124px;padding:12px;border:1px solid #80618e;border-radius:10px;background:transparent;color:#eee8ee;text-align:center;cursor:pointer}.drive-batch .batch-drop svg{color:#d1b1e4}.drive-batch .batch-drop span{font-size:11px;color:#d0c8d3}.drive-batch .batch-drop small{font-size:10px;background:#352e3b;border-radius:20px;padding:2px 7px}.drive-batch .batch-drop.is-dragging{background:#392b48;border-color:#d5b6e7;outline:2px solid #d5b6e7}.drive-batch .batch-fields{display:grid;grid-template-columns:1fr 1fr;gap:10px}.drive-batch label,.drive-batch .batch-quality>span{font-size:11px;color:#d1cbd4;font-weight:600;display:block;margin:0}.drive-batch input:not([type=radio]):not([type=file]),.drive-batch select{width:100%;min-width:0;min-height:32px;padding:5px 13px;border:1px solid #514656;border-radius:22px;background:#1a1521;color:#eee8ee;font:12px system-ui,sans-serif;margin:0}.drive-batch .batch-fields select{margin-top:3px}.drive-batch .batch-quality>div{display:flex;gap:16px;margin-top:8px}.drive-batch .batch-quality label{display:flex;align-items:center;gap:6px;font:13px system-ui,sans-serif;color:#eee8ee}.drive-batch input[type=radio]{width:16px;height:16px;margin:0;accent-color:#e0c8ed}.drive-batch .batch-tags{display:grid;gap:9px}.drive-batch [data-tag-chips]{display:flex;gap:5px;flex-wrap:wrap}.drive-batch .batch-chip{border:0;border-radius:20px;background:#44334f;color:#f0e6f4;padding:4px 9px;font-size:11px}.drive-batch .batch-tag-entry{display:flex;gap:7px}.drive-batch [data-tag-add]{border:0;border-radius:50%;background:#2a2232;color:#e6d7eb;min-width:40px}.drive-batch .batch-history{background:none;border:0;padding:2px 0;text-align:left;color:#d4b6e6;font:11px system-ui,sans-serif}.drive-batch hr{border:0;border-top:1px solid #50415b;margin:7px 0}.drive-batch [data-batch-list]{display:grid;gap:9px}.drive-batch .batch-row{display:flex;align-items:center;gap:9px;min-width:0}.drive-batch .batch-thumb{position:relative;display:grid;place-items:center;flex:0 0 45px;height:45px;border-radius:5px;background:#34273f;color:#d6b5e9;overflow:hidden}.drive-batch .batch-thumb img{position:absolute;width:100%;height:100%;object-fit:cover}.drive-batch .batch-row-body{flex:1;min-width:0;display:grid;gap:2px}.drive-batch .batch-row-body small{font-size:11px;color:#d0c8d3;overflow-wrap:anywhere}.drive-batch .batch-state:empty{display:none}.drive-batch .batch-remove{border:0;background:transparent;color:#c8b6d1;padding:5px;flex:0 0 auto}.drive-batch .batch-submit{width:100%;background:#d3b4e4;color:#231a29;border:0;border-radius:6px;min-height:40px;font:600 13px system-ui,sans-serif}.drive-batch button:disabled{opacity:.55;cursor:default}.drive-batch [data-feedback]{font-size:11px;text-align:center;margin:8px 0 0}.drive-batch [data-feedback]:empty{display:none}.drive-batch [hidden]{display:none!important}.drive-batch progress{width:100%;accent-color:#d3b4e4}.drive-batch button:focus-visible{outline:2px solid #d3b4e4;outline-offset:2px}
+`;
+        d.el.append(style);
+        d.el.querySelector('.section-title').insertAdjacentHTML('beforebegin', '<p class="batch-kicker">ACERVO ARTÍSTICO</p>');
+        const form = d.el.querySelector('form');
+        const input = form.elements.files;
+        const list = d.el.querySelector('[data-batch-list]');
+        const count = d.el.querySelector('[data-batch-count]');
+        const submit = form.querySelector('[type="submit"]');
+        const stop = d.el.querySelector('[data-batch-stop]');
+        const feedback = d.el.querySelector('[data-feedback]');
+        const source = collection;
+        const gen = generation;
+        let items = [];
+        let stopped = false;
+        let locked = false;
+        const valid = () => current(gen) &&
+            session.connected &&
+            collection === source &&
+            !source.api.signal.aborted;
+        const drop = d.el.querySelector('[data-drop]');
+        const tagInput = d.el.querySelector('#batch-tag-input');
+        const tagChips = d.el.querySelector('[data-tag-chips]');
+        const tagHistory = d.el.querySelector('#batch-tag-history');
+        const progressBar = d.el.querySelector('[data-batch-progress]');
+        let started = false;
+        let tags = [];
+        const newest = [...data.works].sort((a, b) => String(b.createdTime || '').localeCompare(String(a.createdTime || '')))[0];
+        let lastTags = batchLastTags ?? newest?.info?.tags ?? [];
+        const known = new Set(data.works.flatMap(w => w.info?.tags || []));
+        const tagKey = t => t.toLocaleLowerCase('pt-BR');
+
+        function renderTags() {
+            tagChips.replaceChildren();
+            tags.forEach(tag => {
+                const chip = document.createElement('button');
+                chip.type = 'button';
+                chip.className = 'batch-chip';
+                chip.textContent = tag + ' ×';
+                chip.setAttribute('aria-label', 'Remover tag ' + tag);
+                chip.disabled = locked;
+                chip.onclick = () => { tags = tags.filter(t => t !== tag); renderTags(); };
+                tagChips.append(chip);
+            });
+            tagHistory.replaceChildren(...[...known].sort((a, b) => a.localeCompare(b, 'pt-BR')).map(t => {
+                const o = document.createElement('option'); o.value = t; return o;
+            }));
+            d.el.querySelector('[data-tag-last]').disabled = locked || !lastTags.length;
+        }
+
+        function addTag(value) {
+            const tag = value.trim();
+            if (!tag || locked) return;
+            if (tag.length > 60 || tags.length >= 30) {
+                feedback.textContent = 'Limite de 30 tags, com até 60 caracteres cada.';
+                return;
+            }
+            if (!tags.some(t => tagKey(t) === tagKey(tag))) tags.push(tag);
+            known.add(tag);
+            renderTags();
+        }
+
+        function commitTag() {
+            addTag(tagInput.value);
+            tagInput.value = '';
+        }
+        d.el.querySelector('[data-tag-add]').onclick = commitTag;
+        tagInput.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); commitTag(); } };
+        d.el.querySelector('[data-tag-last]').onclick = () => lastTags.forEach(addTag);
+
+        function updateProgress() {
+            progressBar.hidden = !started;
+            progressBar.value = items.length ? items.reduce((n, i) => n + (i.progress || 0), 0) / items.length : 0;
+        }
+
+        function renderItems() {
+            list.replaceChildren();
+            items.forEach(item => {
+                const row = document.createElement('div');
+                row.className = 'batch-row';
+                const thumb = document.createElement('div');
+                thumb.className = 'batch-thumb';
+                thumb.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m3 17 5-5 4 4 4-5 5 6"/></svg>';
+                if (item.url) {
+                    const img = document.createElement('img');
+                    img.alt = ''; img.loading = 'lazy'; img.src = item.url;
+                    img.onerror = () => img.remove();
+                    thumb.append(img);
+                }
+                const body = document.createElement('div');
+                body.className = 'batch-row-body';
+                const title = document.createElement('input');
+                title.value = item.title;
+                title.maxLength = 180;
+                title.required = true;
+                title.setAttribute('aria-label', 'Título de ' + item.file.name);
+                title.disabled = locked || item.state !== 'pending';
+                title.oninput = () => { item.title = title.value; };
+                const details = document.createElement('small');
+                details.textContent = form.elements.gallery.selectedOptions[0]?.textContent + ' · ' + form.elements.status.value;
+                const state = document.createElement('small');
+                state.className = 'batch-state';
+                state.textContent = item.state === 'pending' && !started ? '' : item.message;
+                body.append(title, details, state);
+                row.append(thumb, body);
+                if (!locked && !started) {
+                    const remove = document.createElement('button');
+                    remove.type = 'button'; remove.className = 'batch-remove'; remove.textContent = '×';
+                    remove.setAttribute('aria-label', 'Remover ' + item.title);
+                    remove.onclick = () => { URL.revokeObjectURL(item.url); items = items.filter(i => i !== item); renderItems(); };
+                    row.append(remove);
+                }
+                list.append(row);
+                item.statusElement = state;
+            });
+            count.textContent = items.length ? items.length + ' arquivo(s) selecionado(s)' : 'Nenhum arquivo selecionado';
+            const pending = items.filter(i => i.state === 'pending').length;
+            submit.textContent = 'Importar ' + pending + (pending === 1 ? ' ilustração' : ' ilustrações');
+            submit.disabled = locked || !pending;
+            drop.disabled = locked || started;
+            updateProgress();
+        }
+
+        function setItem(item, state, message) {
+            item.state = state; item.message = message;
+            if (state === 'saved') item.progress = 100;
+            if (item.statusElement) item.statusElement.textContent = message;
+            updateProgress();
+        }
+
+        function setLocked(value) {
+            locked = value;
+            d.batchRunning = value;
+            for (const field of form.elements) field.disabled = value;
+            input.disabled = value || started;
+            stop.hidden = !value;
+            stop.disabled = false;
+            renderTags();
+            renderItems();
+        }
+
+        function addFiles(files) {
+            if (locked || started || !d.alive) return;
+            let rejected = 0;
+            for (const file of files) {
+                if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || !file.size || file.size > 32 * 1024 * 1024) { rejected++; continue; }
+                if (items.some(i => i.file.name === file.name && i.file.size === file.size && i.file.lastModified === file.lastModified)) continue;
+                items.push({file, title: file.name.replace(/\.[^.]+$/, '').slice(0, 180), url: URL.createObjectURL(file), state: 'pending', message: 'Aguardando envio.', progress: 0});
+            }
+            feedback.textContent = rejected ? rejected + ' arquivo(s) ignorado(s): formato ou tamanho inválido.' : '';
+            renderItems();
+        }
+        drop.onclick = () => input.click();
+        input.onchange = () => { addFiles(input.files); input.value = ''; };
+        d.el.addEventListener('dragover', e => { e.preventDefault(); if (!locked && !started) drop.classList.add('is-dragging'); });
+        d.el.addEventListener('dragleave', e => { if (!d.el.contains(e.relatedTarget)) drop.classList.remove('is-dragging'); });
+        d.el.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('is-dragging'); if (drop.contains(e.target)) addFiles(e.dataTransfer?.files || []); });
+        form.elements.gallery.onchange = renderItems;
+        form.elements.status.onchange = renderItems;
+        renderTags();
+        stop.onclick = () => {
+            stopped = true;
+            stop.disabled = true;
+            feedback.textContent =
+                'O lote será interrompido após o envio atual.';
+        };
+        d.dispose = () => {
+            stopped = true;
+            items.forEach(item => URL.revokeObjectURL(item.url));
+        };
+        form.onsubmit = async (e) => {
+            e.preventDefault();
+            if (locked || !valid() || busy)
+                return;
+            if (tagInput.value.trim()) commitTag();
+            const fields = Object.fromEntries(new FormData(form));
+            const common = {
+                gallery: fields.gallery,
+                description: '',
+                tags: [...tags],
+                date: localDate,
+                status: fields.status,
+                favorite: false,
+                notes: '' 
+            };
+            if (common.tags.length > 30) {
+                feedback.textContent =
+                    'Utilize no máximo 30 tags.';
+                return;
+            }
+            stopped = false;
+            started = true;
+            setLocked(true);
+            try {
+                for (const item of items) {
+                    if (stopped || !valid() || !d.alive)
+                        break;
+                    if (item.state !== 'pending')
+                        continue;
+                    try {
+                        setItem(item, 'processing', 'Validando imagem…');
+                        await validateFile(item.file);
+                        const blob = fields.mode === 'optimized'
+                            ? await resizeImage(item.file, 2560)
+                            : item.file;
+                        if (stopped ||
+                            !valid() ||
+                            !d.alive) {
+                            setItem(item, 'pending', 'Envio pendente.');
+                            break;
+                        }
+                        setItem(item, 'uploading', 'Enviando ao Google Drive…');
+                        const saved = await source.add(blob, {
+                            ...common,
+                            title: item.title
+                        }, progress => {
+                            item.progress = Math.round(progress * 100);
+                            setItem(item, 'uploading', 'Enviando… ' +
+                                Math.round(progress * 100) +
+                                '%');
+                        });
+                        if (valid()) { batchLastTags = [...common.tags]; lastTags = batchLastTags; }
+                        setItem(item, 'saved', 'Original salvo. Preparando miniatura…');
+                        if (!valid())
+                            break;
+                        try {
+                            const thumb = await prepareThumbnail(source, saved, blob);
+                            await persistRemoteThumbnail(source, saved, thumb);
+                            setItem(item, 'saved', 'Importação concluída.');
+                        }
+                        catch {
+                            setItem(item, 'saved', 'Original salvo. Miniatura pendente.');
+                        }
+                    }
+                    catch (err) {
+                        const uncertain = item.state === 'uploading';
+                        setItem(item, uncertain
+                            ? 'verify'
+                            : 'failed', uncertain
+                            ? 'Confira o Drive antes de reenviar. ' +
+                                explain(err)
+                            : explain(err));
+                    }
+                }
+            }
+            finally {
+                if (d.alive && valid()) {
+                    setLocked(false);
+                    // Não substituir os arquivos de um lote em andamento.
+                    input.disabled = true;
+                    const saved = items.filter(item => item.state === 'saved').length;
+                    const remaining = items.filter(item => item.state === 'pending').length;
+                    const failed = items.filter(item => item.state === 'failed').length;
+                    const verify = items.filter(item => item.state === 'verify').length;
+                    feedback.textContent =
+                        saved + ' obra(s) salva(s). ' +
+                            remaining + ' pendente(s). ' +
+                            failed + ' falha(s). ' +
+                            verify + ' envio(s) a conferir no Drive.';
+                    if (remaining) submit.textContent = 'Continuar ' + remaining + ' envio(s) pendente(s)';
+                    if (valid()) {
+                        while (busy && valid())
+                            await new Promise(resolve => setTimeout(resolve, 60));
+                        if (valid() && !d.alive)
+                            await refresh();
+                    }
+                }
+                else if (valid()) {
+                    while (busy && valid())
+                        await new Promise(resolve => setTimeout(resolve, 60));
+                    if (valid())
+                        await refresh();
+                }
+            }
+        };
+        d.el.addEventListener('close', () => {
+            if (!locked && valid() && items.some(item => item.state === 'saved' || item.state === 'verify')) {
+                void refresh();
+            }
+        }, { once: true });
+        renderItems();
+    }
+
     async function viewWork(w) {
         const source = collection;
         const owner = source.api.signal;
@@ -335,31 +754,54 @@ export function mountAcervo(root) {
         const retry = d.el.querySelector('[data-retry]');
         let url = '', full = false, failed = false, loading = false;
         const valid = () => d.alive && !owner.aborted && collection === source;
-        d.dispose = () => { img.removeAttribute('src'); if (url) URL.revokeObjectURL(url); url = ''; };
+        d.dispose = () => { img.removeAttribute('src'); if (url)
+            URL.revokeObjectURL(url); url = ''; };
         async function display(blob, original) {
-            if (!valid() || (!original && full)) return;
+            if (!valid() || (!original && full))
+                return;
             const next = URL.createObjectURL(blob);
             try {
-                const decoded = new Image(); decoded.src = next;
+                const decoded = new Image();
+                decoded.src = next;
                 await decoded.decode();
-                if (!valid() || (!original && full)) return;
+                if (!valid() || (!original && full))
+                    return;
                 const previous = url;
-                url = next; img.src = next; img.hidden = false;
-                if (original) full = true;
-                if (previous) URL.revokeObjectURL(previous);
-            } finally { if (url !== next) URL.revokeObjectURL(next); }
+                url = next;
+                img.src = next;
+                img.hidden = false;
+                if (original)
+                    full = true;
+                if (previous)
+                    URL.revokeObjectURL(previous);
+            }
+            finally {
+                if (url !== next)
+                    URL.revokeObjectURL(next);
+            }
         }
         async function original() {
-            if (!valid() || loading || full) return;
-            loading = true; failed = false; retry.hidden = true;
+            if (!valid() || loading || full)
+                return;
+            loading = true;
+            failed = false;
+            retry.hidden = true;
             feedback.textContent = 'Carregando original em alta resolução…';
             try {
                 await display(await loadOriginal(source, w), true);
-                if (valid()) feedback.textContent = '';
-            } catch (err) {
+                if (valid())
+                    feedback.textContent = '';
+            }
+            catch (err) {
                 failed = true;
-                if (valid()) { feedback.textContent = explain(err); retry.hidden = false; }
-            } finally { loading = false; }
+                if (valid()) {
+                    feedback.textContent = explain(err);
+                    retry.hidden = false;
+                }
+            }
+            finally {
+                loading = false;
+            }
         }
         retry.onclick = () => void original();
         // A prévia não deve atrasar nem substituir um original já exibido.
@@ -367,12 +809,16 @@ export function mountAcervo(root) {
             try {
                 const thumb = await prepareThumbnail(source, w);
                 await display(thumb, false);
-                if (valid() && !full && !failed) feedback.textContent = 'Prévia · carregando original em alta resolução…';
-                if (valid()) void persistRemoteThumbnail(source, w, thumb);
-            } catch { /* O original continua sendo carregado. */ }
+                if (valid() && !full && !failed)
+                    feedback.textContent = 'Prévia · carregando original em alta resolução…';
+                if (valid())
+                    void persistRemoteThumbnail(source, w, thumb);
+            }
+            catch { /* O original continua sendo carregado. */ }
         })();
         await original();
     }
+
     root.onclick = async (e) => {
         if (e.target.closest('dialog'))
             return;
@@ -381,46 +827,69 @@ export function mountAcervo(root) {
             return;
         try {
             const a = b.dataset.action;
+            // Conectar ao Google Drive.
             if (a === 'connect')
                 return await connect();
+            // Desconectar a conta atual.
             if (a === 'disconnect')
                 return session.clear('Conta desconectada.', true);
+            // Trocar de conta Google.
             if (a === 'switch') {
                 const id = configuredId();
                 if (!identityReady) {
                     showStatus('Carregando a autorização do Google…');
                     await prepareGIS();
                     if (alive)
-                        showStatus(identityReady ? 'Google pronto. Toque novamente em Trocar de conta.' : loadError, !identityReady);
+                        showStatus(identityReady
+                            ? 'Google pronto. Toque novamente em Trocar de conta.'
+                            : loadError, !identityReady);
                     return;
                 }
                 return session.authorize(id, undefined, 'select_account');
             }
+            // Verifica se a sessão permanece conectada.
             if (!session.connected) {
                 session.clear('Reconecte ao Google Drive.');
                 return;
             }
+            // Atualização manual do acervo.
             if (a === 'refresh')
                 return await refresh();
-            if (!collection || busy)
-                return;
+            // Permite navegar mesmo durante a sincronização.
             if (a === 'back' || a === 'open-gallery') {
-                galleryId = a === 'back' ? '' : b.dataset.id;
+                galleryId = a === 'back'
+                    ? ''
+                    : b.dataset.id;
                 search = '';
                 status = '';
                 favorites = false;
                 paint();
                 return;
             }
+            // Bloqueia operações que dependem
+            // de informações atualizadas do Drive.
+            if (!collection || busy) {
+                showStatus('Aguarde a sincronização do acervo.');
+                return;
+            }
+            // Criar ou editar galeria.
             if (a === 'new-gallery' || a === 'edit-gallery')
-                return galleryForm(a === 'edit-gallery' ? selected() : null);
+                return galleryForm(a === 'edit-gallery'
+                    ? selected()
+                    : null);
+            // Adicionar nova ilustração.
             if (a === 'upload')
                 return workForm(null);
+            if (a === 'batch-upload')
+                return batchForm();
+            // Localizar a obra selecionada.
             const w = data.works.find(x => x.id === b.dataset.id);
             if (!w)
                 return;
+            // Editar informações da obra.
             if (a === 'edit-work')
                 workForm(w);
+            // Abrir a ilustração ampliada.
             if (a === 'view')
                 await viewWork(w);
         }
@@ -429,6 +898,7 @@ export function mountAcervo(root) {
                 showStatus(explain(err), true);
         }
     };
+
     root.oninput = e => {
         if (e.target.closest('dialog'))
             return;
@@ -444,13 +914,17 @@ export function mountAcervo(root) {
             return;
         paintWorks();
     };
-    const resume = () => { if (document.hidden)
-        return; if (!session.connected) {
-        if (collection)
-            session.clear('Reconecte ao Google Drive.');
-        return;
-    } if (!modal && Date.now() - synced > 15000)
-        void refresh(); };
+    const resume = () => {
+        if (document.hidden)
+            return;
+        if (!session.connected) {
+            if (collection)
+                session.clear('Reconecte ao Google Drive.');
+            return;
+        }
+        if (!modal && Date.now() - synced > 15000)
+            void refresh();
+    };
     on(session, 'change', changed);
     on(window, 'focus', resume);
     on(document, 'visibilitychange', resume);
