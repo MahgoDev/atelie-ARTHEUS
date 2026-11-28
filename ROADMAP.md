@@ -13,3 +13,18 @@
 
 Validar o fluxo real de autorização, criação e reabertura no computador e no iPad. Moodboards, referências, projetos autorais, vínculos e sincronização de fichas e avaliações, diário e assistente de IA aguardam novo escopo. O transporte do Drive fica isolado das ferramentas locais.
 
+
+## Atualização de planejamento · V1.5
+
+A tabela acima registra o planejamento histórico. O escopo atual autorizado organiza as próximas entregas assim:
+
+| Versão | Estado e escopo atual |
+| --- | --- |
+| V1.1.1 | Base publicada estável desta implementação. |
+| V1.2 | Acervo Inteligente, em desenvolvimento manual e separado. |
+| V1.3 | Sincronização das ferramentas, desenvolvida separadamente; integração pendente. |
+| V1.4 | Projetos criativos, planejada; não implementada nesta branch. |
+| V1.5 | Moodboards: biblioteca, editor visual, imagens/cores/textos, persistência local, exportação e backup editável implementados na branch isolada. Integração e validação em iPad/PWA reais pendentes. |
+| V1.6 | Extensões futuras de personagens/vínculos, fora desta tarefa. |
+
+A V1.5 prepara adaptadores, sem autenticação paralela nem escrita no Drive. Seguir `INTEGRACAO_V1.5.md` antes de juntar versões; publicação depende de revisão e autorização separadas.

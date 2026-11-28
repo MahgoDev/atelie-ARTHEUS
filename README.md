@@ -70,3 +70,7 @@ node scripts/build.mjs
 
 O relatório dos fluxos exercitados no Chrome, dos tamanhos de tela, das limitações e das próximas etapas está em `PROGRESS.md`. As capturas em desktop, tablet, celular, radar e tema de papel estão em `capturas/`.
 
+
+## V1.5 em desenvolvimento · Moodboards
+
+Esta branch acrescenta **Criação → Moodboards**, com biblioteca local, composição visual de referências, textos e paletas, backup editável e exportação PNG/JPEG para o Procreate. A versão ainda não foi publicada nem integrada aos desenvolvimentos V1.2/V1.3. Consulte [MOODBOARDS_SETUP.md](MOODBOARDS_SETUP.md) para uso, limites e recuperação e [INTEGRACAO_V1.5.md](INTEGRACAO_V1.5.md) para integrar os módulos.

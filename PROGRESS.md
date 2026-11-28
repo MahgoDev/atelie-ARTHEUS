@@ -104,3 +104,20 @@ V1.3 - Ateliê Conectado
 A V1.2 será desenvolvida manualmente.
 A V1.3 será desenvolvida pelo Codex em uma branch
 independente, para integração posterior.
+## V1.5 · Moodboards — desenvolvimento isolado
+
+Base confirmada: `origin/desenvolvimento-v1.5`, commit `8da7e85cd45d71e5f82219bb00028c6321ce6a10`; branch de trabalho `codex/desenvolvimento-v1.5`. V1.2 e V1.3 permanecem independentes.
+
+- Etapa 1: arquitetura/persistência existentes inspecionadas. Modelo de moodboard, geometria, histórico e IndexedDB independente implementados, com revisões e rascunhos para recuperação de gravações interrompidas/conflitantes.
+- Etapa 2: processamento local de PNG/JPEG/WebP, validação de assinatura/dimensões, imagens otimizadas, cache limitado de prévias, renderizador compartilhado e exportação Canvas implementados. Backup editável binário versionado e interfaces de integração preparados, sem transporte Google.
+- Etapa 3: biblioteca com busca/categorias/favoritos/miniaturas/duplicação/exclusão, editor Canvas com gestos/transformações/camadas/alinhamento, textos/paletas/conta-gotas, modelos e autosave integrados à navegação. Integrações no app limitadas a rota/menu/ícone/CSS.
+- Etapa 4: testes de modelo, geometria, histórico, imagens, presets e backup aprovados. Chromium com IndexedDB real exercitou criação, seletor múltiplo, movimento/redimensionamento/rotação por Pointer Events simulados, pinça sem alterar documento, paletas, conflitos de abas/rascunhos e exportações reais nos cinco presets. Comparações de pixels verificaram posição, sobreposição, rotação, opacidade e transparência.
+- Etapa 5: `MOODBOARDS_SETUP.md` e `INTEGRACAO_V1.5.md` criados; README e roadmap atualizados sem substituir o histórico. Testes reais em iPad, Apple Pencil e PWA HTTPS permanecem pendentes.
+
+### Validação final da V1.5
+
+- `node --test`: **45 testes aprovados**, zero falhas/ignorados; os 20 testes anteriores foram preservados. Inclui Chromium com IndexedDB real, importação múltipla pela interface, backup completo/corrompido, cota sem gravação parcial, recuperação de rascunho como cópia e exportações PNG/JPEG nos cinco presets.
+- `node scripts/build.mjs`: aprovado, **42 recursos locais**, incluindo módulos e CSS de moodboards. `git diff --check`: aprovado.
+- Interface inspecionada em 1440×1000 e 390×844; controles e composição mantêm o tema do Ateliê. Gestos de toque foram simulados, sem afirmar validação em hardware iPad/Apple Pencil.
+- Módulos do acervo/autenticação, bancos existentes, workflow e script de build sem modificações. Main e os trabalhos V1.2/V1.3 preservados.
+- Alterações salvas no workspace `/workspace/atelie-ARTHEUS`, branch `codex/desenvolvimento-v1.5`, sem commit, push, PR, merge ou publicação. Próximo passo: revisar a entrega, integrar pelos contratos documentados e validar Safari/iPadOS, Procreate, compartilhamento de arquivos e PWA HTTPS em dispositivos reais.

@@ -4,6 +4,7 @@ export const toolsMenu = [
     ['ficha', 'Ficha de Criação', 'Criação', 'Dê forma a uma ideia, da primeira faísca à paleta.'],
     ['avaliacao', 'Avaliação Artística', 'Reflexão', 'Revisite suas escolhas e o que aprendeu com uma obra.'],
     ['filtro', 'Filtro Criativo', 'Reflexão', 'Escute o que está por trás de uma vontade de desenhar.'],
+    ['moodboards', 'Moodboards', 'Referências', 'Componha imagens, palavras e paletas para orientar sua criação.'],
     ['ideias', 'Banco de Ideias', 'Inspiração', 'Guarde possibilidades e descubra um ponto de partida.']
 ];
 export const categories = ['Prisma', 'MusicArt', 'Bloodlines', 'Estudos', 'Fanart', 'Original', 'Outras'];

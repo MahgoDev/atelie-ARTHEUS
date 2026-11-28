@@ -8,10 +8,12 @@ import { reviews, filter } from './reflection.js';
 import { ideas } from './ideas.js';
 import { settings } from './backup.js';
 import { mountAcervo } from './drive/view.js';
+import { mountMoodboards } from './moodboards/view.js';
+let leaveMoodboards;
 let leaveAcervo;
 const names = Object.fromEntries(toolsMenu.map(([k, name]) => [k, name]));
 Object.assign(names, { portal: 'Portal', config: 'Configurações', acervo: 'Meu Acervo' });
-const navgroups = [['Ateliê', ['portal', 'grimorio', 'magia', 'acervo']], ['Criação', ['ficha', 'ideias']], ['Desenvolvimento', ['avaliacao', 'filtro']]];
+const navgroups = [['Ateliê', ['portal', 'grimorio', 'magia', 'acervo']], ['Criação', ['ficha', 'ideias', 'moodboards']], ['Desenvolvimento', ['avaliacao', 'filtro']]];
 let route = 'portal', activeVersion = 0, suggestion = seeds[0];
 const href = k => '#/' + k;
 const brand = `<a class="brand" href="#/portal" aria-label="Ateliê ARTHEUS, portal">${icon('prism', 40)}<span><i>Ateliê</i><strong>ARTHEUS</strong></span></a>`;
@@ -54,6 +56,8 @@ async function portal(root) {
         root.querySelector('#resume').innerHTML = `<a class="resume" href="#/ficha/${encodeURIComponent(items[0].id)}">${icon('pen', 18)} Retomar minha última ficha <strong>${esc(items[0].title)}</strong>${icon('arrow', 16)}</a>`;
 }
 async function render() {
+    leaveMoodboards?.();
+    leaveMoodboards = undefined;
     leaveAcervo?.();
     leaveAcervo = undefined;
     const hash = location.hash.replace(/^#\/?/, '');
@@ -77,6 +81,9 @@ async function render() {
     main.focus({ preventScroll: true });
     try {
         switch (route) {
+            case 'moodboards':
+                leaveMoodboards = mountMoodboards(view, id);
+                break;
             case 'acervo':
                 leaveAcervo = mountAcervo(view);
                 break;
