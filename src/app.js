@@ -1,5 +1,5 @@
 import { icon } from './icons.js';
-import { db, pref, setPref } from './data.js';
+import { db, captureDB, pref, setPref } from './data.js';
 import { toolsMenu, seeds } from './content.js';
 import { esc, toast, copy, randomOther } from './ui.js';
 import { renderReading } from './reading.js';
@@ -8,6 +8,9 @@ import { reviews, filter } from './reflection.js';
 import { ideas } from './ideas.js';
 import { settings } from './backup.js';
 import { mountAcervo } from './drive/view.js';
+import { sync } from './sync/runtime.js';
+import { mountSync, mountIndicator } from './sync/ui.js';
+let leaveSync, leaveIndicator;
 let leaveAcervo;
 const names = Object.fromEntries(toolsMenu.map(([k, name]) => [k, name]));
 Object.assign(names, { portal: 'Portal', config: 'Configurações', acervo: 'Meu Acervo' });
@@ -18,10 +21,12 @@ const brand = `<a class="brand" href="#/portal" aria-label="Ateliê ARTHEUS, por
 const navLink = (k, label = names[k]) => `<a href="${href(k)}" ${route === k ? 'aria-current="page"' : ''}>${icon(k, 19)}<span>${esc(label)}</span></a>`;
 const navGroups = () => navgroups.map(([label, keys]) => `<div class="nav-group"><p>${label}</p>${keys.map(k => navLink(k)).join('')}</div>`).join('');
 function shell() {
-    document.querySelector('#sidebar').innerHTML = brand + `<div class="brand-rule"><span>✧</span></div><nav aria-label="Navegação principal">${navGroups()}</nav><div class="side-end">${navLink('config')}<span class="version">Ateliê pessoal <b>·</b> v1.1</span></div>`;
+    document.querySelector('#sidebar').innerHTML = brand + `<div class="brand-rule"><span>✧</span></div><nav aria-label="Navegação principal">${navGroups()}</nav><div class="side-end">${navLink('config')}<span class="version">Ateliê pessoal <b>·</b> v1.3 · desenvolvimento</span></div>`;
     document.querySelector('#topbar').innerHTML = `<div class="crumb">${icon('prism', 17)}<span>Ateliê</span><b>/</b><strong>${names[route]}</strong></div><button class="theme-button" id="theme-toggle"></button>`;
     document.querySelector('#theme-toggle').onclick = () => { theme(document.documentElement.dataset.theme === 'night' ? 'paper' : 'night'); const sel = document.querySelector('#theme-choice'); if (sel)
         sel.value = document.documentElement.dataset.theme; };
+    leaveIndicator?.();
+    leaveIndicator = mountIndicator(document.querySelector('#topbar'));
     drawTheme();
     document.querySelector('#mobile-nav').innerHTML = navLink('portal') + navLink('ficha', 'Fichas') + navLink('ideias', 'Ideias') + `<button id="more" aria-haspopup="dialog">${icon('menu', 19)}Menu</button>`;
     const dlg = document.querySelector('#nav-dialog');
@@ -54,6 +59,8 @@ async function portal(root) {
         root.querySelector('#resume').innerHTML = `<a class="resume" href="#/ficha/${encodeURIComponent(items[0].id)}">${icon('pen', 18)} Retomar minha última ficha <strong>${esc(items[0].title)}</strong>${icon('arrow', 16)}</a>`;
 }
 async function render() {
+    leaveSync?.();
+    leaveSync = undefined;
     leaveAcervo?.();
     leaveAcervo = undefined;
     const hash = location.hash.replace(/^#\/?/, '');
@@ -85,7 +92,7 @@ async function render() {
                 break;
             case 'grimorio':
             case 'magia':
-                await renderReading(view, route, { db, pref, setPref, esc, toast, copy });
+                await renderReading(view, route, { db: captureDB(), pref, setPref, esc, toast, copy });
                 break;
             case 'ficha':
                 await sheets(view, id);
@@ -101,6 +108,7 @@ async function render() {
                 break;
             case 'config':
                 settings(view, theme);
+                leaveSync = mountSync(view);
                 break;
         }
     }
@@ -112,12 +120,16 @@ async function render() {
             p.textContent = 'Não foi possível acessar os registros locais. Confira as permissões de armazenamento do navegador e recarregue a página.';
             view.append(p);
         }
-        console.error(error);
+        // Private records and transport errors must not be logged.
     }
 }
 document.querySelector('.skip').onclick = e => { e.preventDefault(); document.querySelector('main').focus(); };
 window.addEventListener('preference-error', () => toast('O navegador não conseguiu guardar esta preferência.'));
 window.addEventListener('unhandledrejection', () => toast('A operação não foi concluída. Confira o armazenamento do navegador e tente novamente.'));
+let syncReady = false;
+window.addEventListener('sync-context', () => { if (syncReady) render(); });
+try { await sync.start(); } catch { toast('A sincronização não iniciou. Os dados locais originais foram preservados.'); }
+syncReady = true;
 window.addEventListener('hashchange', render);
 render();
 if ('serviceWorker' in navigator)

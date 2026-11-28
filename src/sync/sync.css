@@ -1,0 +1,9 @@
+.sync-panel { overflow-wrap: anywhere; }
+.sync-panel .actions { flex-wrap: wrap; margin-block: 1rem; }
+.sync-panel .check { margin-block: 1rem; }
+.sync-preview, .sync-conflict { border: 1px solid var(--line, #796184); border-radius: 12px; padding: 1rem; margin-block: 1rem; }
+.sync-version { padding-block: .5rem; }
+.sync-version .btn { margin-block: .25rem; }
+.sync-content { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 24rem; overflow: auto; font-size: .85rem; }
+.sync-indicator { font-size: .75rem; color: inherit; margin-inline: auto 1rem; text-underline-offset: .2em; }
+@media (max-width: 600px) { .sync-indicator { max-width: 7rem; margin-inline: .5rem; } }

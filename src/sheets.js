@@ -1,12 +1,13 @@
 import { fields, finishes, categories } from './content.js';
 import { esc, heading, btn, options, history, toast, copy, download } from './ui.js';
-import { db } from './data.js';
+import { captureDB } from './data.js';
 import { icon } from './icons.js';
 function markdown(row) {
     const blocks = [['Categoria', row.category], ...fields.map(([k, label]) => [label, row[k]]), ['Paleta de cores', row.palette?.join(' · ')], ['Acabamento', row.finish]];
     return '# ' + row.title + '\n\n' + blocks.filter(([, v]) => v).map(([l, v]) => '## ' + l + '\n' + v).join('\n\n') + '\n';
 }
 export async function sheets(root, id) {
+    const db = captureDB();
     const records = await db.list('sheet');
     if (!id) {
         root.innerHTML = heading('Criação', 'Ficha de Criação', 'Uma ficha pode começar com um título. O restante cresce com a ideia.') + `<a class="btn primary" href="#/ficha/nova">${icon('plus', 18)} Nova ficha</a><section class="panel"><h2>Minhas fichas</h2>${history(records, 'ficha', 'Sua primeira ficha aparecerá aqui assim que receber um título.')}</section>`;
