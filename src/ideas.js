@@ -1,8 +1,9 @@
-import { db } from './data.js';
+import { captureDB } from './data.js';
 import { seeds, ideaCategories } from './content.js';
 import { esc, heading, btn, options, toast, randomOther } from './ui.js';
 import { icon } from './icons.js';
 export async function ideas(root) {
+    const db = captureDB();
     let category = '', onlyFavorites = false, spot = '', editing = null;
     const [own, favs] = await Promise.all([db.list('idea'), db.list('favorite')]);
     const favorites = new Set(favs.map(f => f.id));

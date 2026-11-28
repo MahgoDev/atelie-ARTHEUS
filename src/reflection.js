@@ -1,4 +1,4 @@
-import { db } from './data.js';
+import { captureDB } from './data.js';
 import { esc, btn, heading, history, options, toast } from './ui.js';
 import { criteria, questions } from './content.js';
 import { icon } from './icons.js';
@@ -9,6 +9,7 @@ function radar(values) {
     return `<svg class="radar" viewBox="0 0 300 245" role="img" aria-label="${esc(criteria.map(([name], i) => name + ' ' + values[i] + ' de 5').join(', '))}"><g fill="none" stroke="var(--line)">${[1, 2, 3, 4, 5].map(n => `<polygon points="${ring(Array(5).fill(n))}"/>`).join('')}${criteria.map((_, i) => `<line x1="150" y1="128" x2="${pos(i, 77)[0]}" y2="${pos(i, 77)[1]}"/>`).join('')}</g><polygon points="${ring(values)}" fill="var(--accent)" fill-opacity=".24" stroke="var(--accent)" stroke-width="2"/>${values.map((v, i) => `<circle cx="${pos(i, 77 * v / 5)[0]}" cy="${pos(i, 77 * v / 5)[1]}" r="3.5" fill="var(--accent)"/>`).join('')}${criteria.map(([l], i) => `<text x="${labels[i][0]}" y="${labels[i][1]}" text-anchor="middle" fill="var(--text)" font-size="12">${l}</text>`).join('')}</svg>`;
 }
 export async function reviews(root, id) {
+    const db = captureDB();
     const rows = await db.list('review');
     if (!id) {
         root.innerHTML = heading('Desenvolvimento', 'Avaliação Artística', 'Revisite uma obra a partir das suas próprias intenções.') + `<a class="btn primary" href="#/avaliacao/nova">${icon('plus', 18)} Nova avaliação</a><section class="panel"><h2>Minhas avaliações</h2>${history(rows, 'avaliacao', 'As reflexões sobre suas obras ficarão aqui.')}</section>`;
@@ -47,6 +48,7 @@ export async function reviews(root, id) {
     } };
 }
 export async function filter(root) {
+    const db = captureDB();
     const [rows, sheets] = await Promise.all([db.list('reflection'), db.list('sheet')]);
     const row = rows.find(r => r.id === 'current') || { id: 'current', checks: Array(5).fill(false), note: '', sheetId: '' };
     root.innerHTML = heading('Desenvolvimento', 'Filtro Criativo', 'Antes de começar uma ilustração, reserve um instante para escutar a ideia.') + `<section class="panel"><h2>Antes de começar</h2><p>Não precisa marcar todas as opções. Use essas perguntas para perceber o que está motivando suas escolhas.</p><div class="checklist">${questions.map((q, i) => `<label class="check"><input type="checkbox" data-check="${i}" ${row.checks[i] ? 'checked' : ''}><span>${esc(q)}</span></label>`).join('')}</div></section><section class="panel"><div class="fields"><label>Anotação opcional<textarea id="reflection-note">${esc(row.note)}</textarea></label><label>Associar a uma ficha<select id="reflection-sheet"><option value="">Sem vínculo</option>${sheets.map(s => `<option value="${esc(s.id)}" ${s.id === row.sheetId ? 'selected' : ''}>${esc(s.title)}</option>`).join('')}</select></label></div></section><div class="actions">${btn('back', 'Reiniciar reflexão', 'reset')}<small role="status"></small></div>`;

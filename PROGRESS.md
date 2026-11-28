@@ -104,3 +104,24 @@ V1.3 - Ateliê Conectado
 A V1.2 será desenvolvida manualmente.
 A V1.3 será desenvolvida pelo Codex em uma branch
 independente, para integração posterior.
+
+## V1.3 · Ateliê Conectado — implementação isolada
+
+Base: V1.1.1 `8da7e85cd45d71e5f82219bb00028c6321ce6a10`. Worktree `/workspace/atelie-ARTHEUS-v1.3`, branch `codex/desenvolvimento-v1.3`. Sem alterações na main, desenvolvimento-v1.2, arquivos do acervo ou workflow. Integração final com V1.2 pendente.
+
+1. **Inspeção concluída:** cinco coleções locais, validação/backup esquema 1, sessão pública e markers do Drive mapeados. Laboratório, conteúdo e históricos anteriores não existem. Tema/posição permanecem por dispositivo.
+2. **Modelo e persistência concluídos:** envelopes estritos, IDs preservados, IndexedDB independente e transação única para registros/fila. Originais locais preservados; contextos de conta capturados por tela.
+3. **Transporte e motor concluídos:** mesma sessão GIS, identidade por permissionId, árvore privada sob Dados, revisões imutáveis, IDs de upload persistidos, debounce, retomada, Web Locks e payloads incrementais.
+4. **Migração e conflitos concluídos:** prévia/confirmacão, backup local, idempotência, divergências, cópias, tombstones, recuperação e proteção de formulários antigos.
+5. **Interface concluída:** área nas Configurações, estado por coleção, indicador, automático/manual, conflitos, backups e recuperação. Identidade visual existente preservada.
+6. **Documentação concluída:** `SYNC_SETUP.md` e `INTEGRACAO_V1.2_V1.3.md`; README e roadmap atualizados. Testes e resultado final registrados abaixo.
+
+Nenhum teste real de OAuth, conta Google ou aparelhos físicos foi declarado concluído. Permanecem pendentes Safari/iPadOS, PWA HTTPS e a matriz de integração com o acervo V1.2. Históricos não são compactados automaticamente; dados locais não são criptografados; a conta exige nova identificação online após expiração/desconexão/reabertura sem identidade verificável.
+
+### Validação final da V1.3
+
+- `node --test`: **45 testes aprovados**, zero falhas e zero ignorados; preservados os 20 testes anteriores. Inclui invariantes, migração/idempotência, fila, incremental, falhas/resposta perdida, concorrência, conflitos, exclusões/recuperação, isolamento, expiração e backup tradicional.
+- Chromium com perfil temporário e **IndexedDB real**, Google simulado: migração via interface, edição/salvamento, fila offline, reconexão, expiração, contas A/B, gravação atrasada isolada, backup deduplicado e recuperação. Layout de configurações/sincronização inspecionado em 390×844; sem transbordamento horizontal no teste. O runner usa CDP após o modo `--dump-dom` não concluir neste ambiente.
+- `node scripts/build.mjs`: **36 recursos locais**, incluindo todos os módulos e CSS da sincronização. Worker continua excluindo requisições autenticadas e externas.
+- `git diff --check`: aprovado. Arquivos de `src/drive/`, build e workflow sem modificações.
+- Alterações salvas no worktree isolado, sem commit, push, PR, merge ou publicação. Próximo passo: revisar os guias, integrar a V1.2 em branch apropriada e executar a matriz de testes reais descrita em `SYNC_SETUP.md`.

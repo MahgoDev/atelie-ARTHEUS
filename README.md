@@ -70,3 +70,7 @@ node scripts/build.mjs
 
 O relatório dos fluxos exercitados no Chrome, dos tamanhos de tela, das limitações e das próximas etapas está em `PROGRESS.md`. As capturas em desktop, tablet, celular, radar e tema de papel estão em `capturas/`.
 
+
+## V1.3 em desenvolvimento · Ateliê Conectado
+
+Esta branch acrescenta sincronização modular das ferramentas com a sessão Google existente. A implementação ainda aguarda integração com a V1.2 e validação real entre dispositivos; não representa uma nova publicação. Consulte [SYNC_SETUP.md](SYNC_SETUP.md) para migração, offline, conflitos e recuperação, e [INTEGRACAO_V1.2_V1.3.md](INTEGRACAO_V1.2_V1.3.md) para os contratos e passos de integração.
