@@ -1,5 +1,7 @@
 // Todos os ícones usam o mesmo traço e herdam a cor do elemento pai.
 const drawings = {
+  paletas: '<path d="M12 3a9 9 0 1 0 0 18h2a2 2 0 0 0 1-3.7 2 2 0 0 1 1-3.7h2a3 3 0 0 0 3-3C21 6 17 3 12 3Z"/><circle cx="7" cy="10" r="1"/><circle cx="11" cy="7" r="1"/><circle cx="16" cy="8" r="1"/>',
+  moodboards: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 13h10V3m0 10v8m0-8h8M5.5 10l2-2 2.5 3M16 6h2m-2 3h3m-3 7h2"/>',
   portal: '<path d="M3 21h18M5 20V10a7 7 0 0 1 14 0v10M8 20V10a4 4 0 0 1 8 0v10M9 21l2-4h2l2 4"/><path d="m12 7 .8 1.5L14 9l-1.2.5L12 11l-.8-1.5L10 9l1.2-.5Z"/>',
   grimorio: '<path d="M3 4.5c3.5-.8 6.3-.2 9 1.7 2.7-1.9 5.5-2.5 9-1.7v14c-3.2-.6-6.5.1-9 2-2.5-1.9-5.8-2.6-9-2ZM12 6.2v14M5.8 9c1.1 0 2.3.3 3.3.8M5.8 12.5c1.1 0 2.3.3 3.3.8"/><path d="m16.4 7.8.6 1.9 1.7.6-1.7.7-.6 1.7-.6-1.7-1.6-.7 1.6-.6Z"/>',
   magia: '<path d="M15 4a7.4 7.4 0 1 0 4.6 12.7A8.6 8.6 0 0 1 15 4Z"/><path d="m18.8 4.8.7 2.2 2.1.7-2.1.7-.7 2.2-.7-2.2-2.1-.7 2.1-.7ZM4.1 4v2.4M2.9 5.2h2.4"/>',

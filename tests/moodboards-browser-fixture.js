@@ -1,0 +1,115 @@
+import { store, MoodboardStore, DATABASE } from '../src/moodboards/storage.js';
+import { newBoard, element, presets, duplicateBoard } from '../src/moodboards/model.js';
+import { optimize, canvasBlob, decode, sample, dominantColors, hashBlob } from '../src/moodboards/images.js';
+import { exportImage } from '../src/moodboards/export.js';
+import { createBackup, parseBackup, importBackup } from '../src/moodboards/backup.js';
+import { Editor } from '../src/moodboards/editor.js';
+import { toScreen, worldPoint } from '../src/moodboards/geometry.js';
+const assert = (value, message) => { if (!value) throw Error(message); };
+const until = async (fn, label) => { for (let i = 0; i < 400; i++) { if (await fn()) return; await new Promise(r => setTimeout(r, 20)); } throw Error('Tempo excedido: ' + label); };
+const rejects = async fn => { let failed = false; try { await fn(); } catch { failed = true; } assert(failed, 'Operação inválida deve falhar'); };
+const report = document.createElement('pre'); report.id = 'browser-result'; document.body.append(report);
+window.confirm = () => true;
+try {
+    // Sentinel database stands for the independent image cache maintained by another version.
+    await new Promise((resolve, reject) => { const r = indexedDB.open('artheus-acervo-sentinel', 1); r.onupgradeneeded = () => r.result.createObjectStore('sentinel'); r.onsuccess = () => { r.result.close(); resolve(); }; r.onerror = reject; });
+    const source = document.createElement('canvas'); source.width = 64; source.height = 48;
+    const ctx = source.getContext('2d'); ctx.fillStyle = '#ff0000'; ctx.fillRect(0, 0, 64, 48); ctx.clearRect(0, 0, 4, 4);
+    const original = await canvasBlob(source), asset = await optimize(original, 256);
+    assert(asset.width === 64 && asset.height === 48 && asset.blob.type === 'image/png', 'dimensões e transparência PNG');
+    const jpeg = await optimize(await canvasBlob(source, 'image/jpeg'), 256), webp = await optimize(await canvasBlob(source, 'image/webp'), 256);
+    assert(jpeg.mime === 'image/jpeg' && webp.mime === 'image/png', 'JPEG e WebP íntegros');
+    await rejects(async () => optimize(new Blob([new Uint8Array(await original.arrayBuffer()).slice(0, 25)], { type: 'image/png' })));
+    await store.addAssets([asset]);
+    assert(await sample(store, asset.id, .5, .5) === '#FF0000', 'conta-gotas em pixels locais');
+    assert((await dominantColors(store, asset.id))[0] === '#FF0000', 'paleta predominante');
+    const board = newBoard({ title: 'Referências para teste', width: 400, height: 300, background: 'transparent', elements: [
+        element('image', { x: 0, y: 0, width: 200, height: 150, assetId: asset.id }),
+        element('shape', { x: 100, y: 50, width: 100, height: 100, rotation: 90, color: '#0000FF', opacity: .5, z: 1 }),
+        element('text', { text: 'Ateliê ARTHEUS', x: 20, y: 200, width: 350, height: 80, fontSize: 24, color: '#D7B8E5', z: 2 })
+    ] });
+    const saved = await store.save(board); assert(saved.revision === 1, 'revisão inicial');
+    const loaded = await new MoodboardStore().get('boards', saved.id); assert(loaded.elements[0].assetId === asset.id, 'persistência depois de reabrir conexão');
+    await rejects(() => store.save(saved, 0));
+    await rejects(() => store.save(newBoard({ elements: [element('image', { assetId: 'missing' })] })));
+    const copy = await store.duplicate(saved.id); await store.remove(saved.id);
+    assert(await store.get('assets', asset.id), 'exclusão não apaga imagem de cópia');
+    assert(!await store.get('boards', saved.id), 'documento excluído');
+    await rejects(() => store.save(saved, saved.revision));
+    const backup = await createBackup(copy, store), recovered = await parseBackup(backup);
+    assert(recovered.assets.length === 1 && recovered.board.elements.length === 3, 'backup completo');
+    const imported = await importBackup(backup, store); assert(imported.id !== copy.id, 'backup recupera cópia sem sobrescrever');
+    const corrupt = new Uint8Array(await backup.arrayBuffer()); corrupt[corrupt.length - 1] ^= 1;
+    await rejects(() => parseBackup(new Blob([corrupt])));
+    const png = await exportImage(board, store, { width: 800, height: 600 });
+    const bitmap = await decode(png), pixels = document.createElement('canvas'); pixels.width = bitmap.width; pixels.height = bitmap.height;
+    const pctx = pixels.getContext('2d', { willReadFrequently: true }); pctx.drawImage(bitmap, 0, 0); bitmap.close?.();
+    const red = pctx.getImageData(80, 40, 1, 1).data, blended = pctx.getImageData(240, 160, 1, 1).data, transparent = pctx.getImageData(790, 590, 1, 1).data;
+    assert(red[0] === 255 && red[1] === 0, 'posição da imagem na exportação');
+    assert(Math.abs(blended[0] - 127) <= 1 && Math.abs(blended[2] - 128) <= 1, 'camada, rotação, cor e opacidade na exportação');
+    assert(transparent[3] === 0, 'transparência preservada');
+    for (const [name, [width, height]] of Object.entries(presets)) {
+        const blob = await exportImage(board, store, { width, height, format: name === 'Widescreen' ? 'jpeg' : 'png' });
+        const img = await decode(blob); assert(img.width === width && img.height === height, 'dimensão exportada: ' + name); img.close?.();
+    }
+    const rejectedBoard = newBoard({ elements: [element('image', { assetId: jpeg.id })] });
+    await rejects(() => store.importBoard(rejectedBoard, [jpeg], 1));
+    assert(!await store.get('boards', rejectedBoard.id) && !await store.get('assets', jpeg.id), 'backup com cota excedida não grava documento nem imagem parcial');
+    const beforeDB = await indexedDB.databases(); assert(beforeDB.some(d => d.name === 'artheus-acervo-sentinel') && beforeDB.some(d => d.name === DATABASE), 'isolamento dos bancos');
+    await import('../src/app.js'); location.hash = '#/moodboards';
+    await until(() => document.querySelector('[data-new]'), 'biblioteca');
+    document.querySelector('[data-new]').click();
+    const create = document.querySelector('.mb-create form'); create.elements.title.value = 'Minha atmosfera'; create.elements.template.value = 'Design de personagem'; create.requestSubmit();
+    await until(() => document.querySelector('.mb-stage canvas'), 'criação e editor');
+    document.querySelector('[data-mb="note"]').click();
+    const textarea = document.querySelector('[data-element] textarea'); assert(textarea, 'inspector da nota');
+    textarea.value = '<img src=x onerror=alert(1)> Uma anotação'; textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    assert(!document.querySelector('[data-inspector] img'), 'texto é escapado na interface');
+    document.querySelector('[data-mb="save"]').click();
+    await until(async () => (await store.list()).some(b => b.title === 'Minha atmosfera' && b.elements.some(e => e.text?.includes('Uma anotação'))), 'autosave');
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([original], 'uma.png', { type: 'image/png' }));
+    transfer.items.add(new File([original], 'duas.png', { type: 'image/png' }));
+    const fileInput = document.querySelector('[data-images]'); fileInput.files = transfer.files;
+    fileInput.dispatchEvent(new Event('change', { bubbles: true }));
+    await until(async () => (await store.list()).some(b => b.title === 'Minha atmosfera' && b.elements.filter(e => e.type === 'image').length === 2), 'seletor múltiplo da interface');
+    // Exercise the same editor class with synthetic PointerEvents in a real browser.
+    location.hash = '#/moodboards'; await until(() => document.querySelector('[data-new]'), 'saída do editor');
+    const host = document.createElement('div'); host.className = 'page'; document.querySelector('main').replaceChildren(host);
+    const testBoard = await store.save(newBoard({ title: 'Interações', width: 1600, height: 1200, elements: [element('shape', { x: 200, y: 200, width: 400, height: 300 })] }));
+    const editor = new Editor(host, testBoard, store); editor.mount(); editor.canvas.setPointerCapture = () => {}; editor.canvas.hasPointerCapture = () => false;
+    const input = (type, x, y, id = 1, pointerType = 'touch') => { const r = editor.canvas.getBoundingClientRect(); editor.canvas.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: id, pointerType, clientX: r.left + x, clientY: r.top + y, button: 0 })); };
+    let center = toScreen({ x: 400, y: 350 }, editor.view), oldX = editor.board.elements[0].x;
+    input('pointerdown', center.x, center.y); input('pointermove', center.x + 40, center.y + 30); input('pointerup', center.x + 40, center.y + 30);
+    assert(editor.board.elements[0].x > oldX, 'arrastar por toque'); const movedX = editor.board.elements[0].x;
+    await editor.action('undo'); assert(editor.board.elements[0].x === oldX, 'desfazer gesto'); await editor.action('redo'); assert(editor.board.elements[0].x === movedX, 'refazer gesto');
+    const item = editor.board.elements[0]; let handle = toScreen(worldPoint({ x: item.width, y: item.height }, item), editor.view), oldWidth = item.width;
+    input('pointerdown', handle.x, handle.y); input('pointermove', handle.x + 30, handle.y + 20); input('pointerup', handle.x + 30, handle.y + 20);
+    assert(editor.board.elements[0].width > oldWidth, 'redimensionar pela alça');
+    const rotateItem = editor.board.elements[0], rotateHandle = toScreen(worldPoint({ x: rotateItem.width / 2, y: -38 / editor.view.zoom }, rotateItem), editor.view);
+    input('pointerdown', rotateHandle.x, rotateHandle.y); input('pointermove', rotateHandle.x + 40, rotateHandle.y + 40); input('pointerup', rotateHandle.x + 40, rotateHandle.y + 40);
+    assert(Math.abs(editor.board.elements[0].rotation) > 1, 'rotação pela alça');
+    const geometryBeforeZoom = JSON.stringify(editor.board.elements), z = editor.view.zoom;
+    input('pointerdown', 40, 60, 1); input('pointerdown', 150, 60, 2); input('pointermove', 200, 60, 2); input('pointerup', 40, 60, 1); input('pointerup', 200, 60, 2);
+    assert(editor.view.zoom > z && JSON.stringify(editor.board.elements) === geometryBeforeZoom, 'pinça altera vista sem modificar documento');
+    await editor.importImages([new File([original], 'referencia.png', { type: 'image/png' }), new File([original], 'outra.png', { type: 'image/png' })]);
+    assert(editor.board.elements.filter(e => e.type === 'image').length === 2, 'importação múltipla');
+    const smallA = await exportImage(editor.board, store, { width: 800, height: 600 }); editor.view.zoom = 4; editor.view.x = -2000;
+    const smallB = await exportImage(editor.board, store, { width: 800, height: 600 }); assert(await hashBlob(smallA) === await hashBlob(smallB), 'exportação independente de zoom e pan');
+    await editor.action('palette'); const palette = editor.board.elements.find(e => editor.selected.has(e.id)); assert(palette.type === 'palette', 'paleta inserida');
+    await editor.action('add-color'); assert(editor.board.elements.find(e => e.id === palette.id).colors.length === 5, 'paleta editável');
+    editor.exportDialog(); const dialog = host.querySelector('dialog'), form = dialog.querySelector('form'); form.elements.width.value = '800'; form.elements.height.value = '600'; form.requestSubmit();
+    await until(() => dialog.querySelector('[data-download]').disabled === false, 'exportação pela interface'); dialog.close();
+    await editor.autosave.flush();
+    assert((await store.get('boards', testBoard.id)).elements.length === editor.board.elements.length, 'documento persistido');
+    const stale = new MoodboardStore(), latest = await stale.get('boards', testBoard.id); latest.title = 'Outra aba'; await stale.save(latest, latest.revision);
+    editor.commit({ ...structuredClone(editor.board), title: 'Edição a preservar' }); await rejects(() => editor.autosave.flush());
+    assert((await store.all('drafts')).some(d => d.board.title === 'Edição a preservar'), 'rascunho recuperável após conflito de abas');
+    assert(document.documentElement.scrollWidth <= innerWidth, 'layout móvel sem transbordamento');
+    editor.dispose();
+    location.hash = '#/portal'; await until(() => document.querySelector('.hero'), 'saída para o portal');
+    location.hash = '#/moodboards'; await until(() => document.querySelector('[data-recover]'), 'lista de recuperação');
+    document.querySelector('[data-recover]').click();
+    await until(async () => (await store.list()).some(b => b.title === 'Edição a preservar (cópia)'), 'recuperação pela biblioteca');
+    report.textContent = 'PASS: editor, toque simulado, múltiplas imagens, paletas, IndexedDB, isolamento, recuperação, PNG/JPEG e cinco presets';
+} catch (error) { report.textContent = 'FAIL: ' + error.message + '\n' + error.stack; }

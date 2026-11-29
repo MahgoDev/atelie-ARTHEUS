@@ -104,3 +104,188 @@ V1.3 - Ateliê Conectado
 A V1.2 será desenvolvida manualmente.
 A V1.3 será desenvolvida pelo Codex em uma branch
 independente, para integração posterior.
+
+
+## V1.3 · Ateliê Conectado — implementação isolada
+
+Base: V1.1.1 `8da7e85cd45d71e5f82219bb00028c6321ce6a10`. Worktree `/workspace/atelie-ARTHEUS-v1.3`, branch `codex/desenvolvimento-v1.3`. Sem alterações na main, desenvolvimento-v1.2, arquivos do acervo ou workflow. Integração final com V1.2 pendente.
+
+1. **Inspeção concluída:** cinco coleções locais, validação/backup esquema 1, sessão pública e markers do Drive mapeados. Laboratório, conteúdo e históricos anteriores não existem. Tema/posição permanecem por dispositivo.
+2. **Modelo e persistência concluídos:** envelopes estritos, IDs preservados, IndexedDB independente e transação única para registros/fila. Originais locais preservados; contextos de conta capturados por tela.
+3. **Transporte e motor concluídos:** mesma sessão GIS, identidade por permissionId, árvore privada sob Dados, revisões imutáveis, IDs de upload persistidos, debounce, retomada, Web Locks e payloads incrementais.
+4. **Migração e conflitos concluídos:** prévia/confirmacão, backup local, idempotência, divergências, cópias, tombstones, recuperação e proteção de formulários antigos.
+5. **Interface concluída:** área nas Configurações, estado por coleção, indicador, automático/manual, conflitos, backups e recuperação. Identidade visual existente preservada.
+6. **Documentação concluída:** `SYNC_SETUP.md` e `INTEGRACAO_V1.2_V1.3.md`; README e roadmap atualizados. Testes e resultado final registrados abaixo.
+
+Nenhum teste real de OAuth, conta Google ou aparelhos físicos foi declarado concluído. Permanecem pendentes Safari/iPadOS, PWA HTTPS e a matriz de integração com o acervo V1.2. Históricos não são compactados automaticamente; dados locais não são criptografados; a conta exige nova identificação online após expiração/desconexão/reabertura sem identidade verificável.
+
+### Validação final da V1.3
+
+- `node --test`: **45 testes aprovados**, zero falhas e zero ignorados; preservados os 20 testes anteriores. Inclui invariantes, migração/idempotência, fila, incremental, falhas/resposta perdida, concorrência, conflitos, exclusões/recuperação, isolamento, expiração e backup tradicional.
+- Chromium com perfil temporário e **IndexedDB real**, Google simulado: migração via interface, edição/salvamento, fila offline, reconexão, expiração, contas A/B, gravação atrasada isolada, backup deduplicado e recuperação. Layout de configurações/sincronização inspecionado em 390×844; sem transbordamento horizontal no teste. O runner usa CDP após o modo `--dump-dom` não concluir neste ambiente.
+- `node scripts/build.mjs`: **36 recursos locais**, incluindo todos os módulos e CSS da sincronização. Worker continua excluindo requisições autenticadas e externas.
+- `git diff --check`: aprovado. Arquivos de `src/drive/`, build e workflow sem modificações.
+- Alterações salvas no worktree isolado, sem commit, push, PR, merge ou publicação. Próximo passo: revisar os guias, integrar a V1.2 em branch apropriada e executar a matriz de testes reais descrita em `SYNC_SETUP.md`.
+
+## V1.5 · Moodboards — desenvolvimento isolado
+
+Base confirmada: `origin/desenvolvimento-v1.5`, commit `8da7e85cd45d71e5f82219bb00028c6321ce6a10`; branch de trabalho `codex/desenvolvimento-v1.5`. V1.2 e V1.3 permanecem independentes.
+
+- Etapa 1: arquitetura/persistência existentes inspecionadas. Modelo de moodboard, geometria, histórico e IndexedDB independente implementados, com revisões e rascunhos para recuperação de gravações interrompidas/conflitantes.
+- Etapa 2: processamento local de PNG/JPEG/WebP, validação de assinatura/dimensões, imagens otimizadas, cache limitado de prévias, renderizador compartilhado e exportação Canvas implementados. Backup editável binário versionado e interfaces de integração preparados, sem transporte Google.
+- Etapa 3: biblioteca com busca/categorias/favoritos/miniaturas/duplicação/exclusão, editor Canvas com gestos/transformações/camadas/alinhamento, textos/paletas/conta-gotas, modelos e autosave integrados à navegação. Integrações no app limitadas a rota/menu/ícone/CSS.
+- Etapa 4: testes de modelo, geometria, histórico, imagens, presets e backup aprovados. Chromium com IndexedDB real exercitou criação, seletor múltiplo, movimento/redimensionamento/rotação por Pointer Events simulados, pinça sem alterar documento, paletas, conflitos de abas/rascunhos e exportações reais nos cinco presets. Comparações de pixels verificaram posição, sobreposição, rotação, opacidade e transparência.
+- Etapa 5: `MOODBOARDS_SETUP.md` e `INTEGRACAO_V1.5.md` criados; README e roadmap atualizados sem substituir o histórico. Testes reais em iPad, Apple Pencil e PWA HTTPS permanecem pendentes.
+
+### Validação final da V1.5
+
+- `node --test`: **45 testes aprovados**, zero falhas/ignorados; os 20 testes anteriores foram preservados. Inclui Chromium com IndexedDB real, importação múltipla pela interface, backup completo/corrompido, cota sem gravação parcial, recuperação de rascunho como cópia e exportações PNG/JPEG nos cinco presets.
+- `node scripts/build.mjs`: aprovado, **42 recursos locais**, incluindo módulos e CSS de moodboards. `git diff --check`: aprovado.
+- Interface inspecionada em 1440×1000 e 390×844; controles e composição mantêm o tema do Ateliê. Gestos de toque foram simulados, sem afirmar validação em hardware iPad/Apple Pencil.
+- Módulos do acervo/autenticação, bancos existentes, workflow e script de build sem modificações. Main e os trabalhos V1.2/V1.3 preservados.
+- Alterações salvas no workspace `/workspace/atelie-ARTHEUS`, branch `codex/desenvolvimento-v1.5`, sem commit, push, PR, merge ou publicação. Próximo passo: revisar a entrega, integrar pelos contratos documentados e validar Safari/iPadOS, Procreate, compartilhamento de arquivos e PWA HTTPS em dispositivos reais.
+
+
+
+---
+
+## V1.2 · Acervo Inteligente — desenvolvimento manual
+
+Branch: `desenvolvimento-v1.2`.
+
+### Funcionalidades implementadas
+
+- Cache persistente de miniaturas utilizando IndexedDB.
+- Miniaturas privadas armazenadas no Google Drive.
+- Migração automática de miniaturas das obras existentes.
+- Cache limitado de imagens originais em RAM.
+- Carregamento progressivo das ilustrações.
+- Persistência temporária da sessão Google.
+- Cache de metadados e atualização em segundo plano.
+- Upload de múltiplas ilustrações.
+- Interface de importação com Drag & Drop.
+- Pré-visualização das imagens selecionadas.
+- Edição individual dos títulos.
+- Remoção de imagens da fila.
+- Acompanhamento do progresso de importação.
+- Criação dinâmica de tags.
+- Sugestões de tags existentes.
+- Reutilização da última combinação de tags.
+- Atualização da galeria após importação.
+
+### Validação
+
+As 12 verificações manuais da nova interface de importação
+foram confirmadas pelo autor.
+
+Permanecem pendentes:
+
+- Tags inteligentes no cadastro individual e na edição.
+- Validação específica do cache de metadados.
+- Testes finais de desempenho e isolamento entre contas.
+- Validação em dispositivos físicos.
+
+---
+
+## Integração V1.2 + V1.3 + V1.5
+
+Data de início: 28/11/2026.
+
+Branch de integração:
+
+`integracao-v1.2-v1.3-v1.5`
+
+### Versões de origem
+
+| Versão | Branch | Commit |
+| --- | --- | --- |
+| V1.2 | desenvolvimento-v1.2 | d09b819 |
+| V1.3 | desenvolvimento-v1.3 | 97f528c |
+| V1.5 | desenvolvimento-v1.5 | 4262c36 |
+
+As implementações da V1.3 e da V1.5 foram desenvolvidas
+em ambientes isolados pelo Codex e posteriormente
+enviadas ao GitHub.
+
+A integração está sendo realizada manualmente,
+preservando as branches originais e a versão publicada.
+
+### Integração da V1.3
+
+- Merge automático concluído sem conflitos.
+- Arquivos do acervo V1.2 preservados.
+- Módulos de sincronização incorporados.
+- Banco IndexedDB independente preservado.
+- Sessão Google compartilhada.
+- Testes automatizados executados.
+- Build executado com sucesso.
+
+Resultados:
+
+- 51 testes identificados.
+- 50 testes aprovados.
+- Zero falhas.
+- Um teste de integração Chromium ignorado.
+- Build aprovado com 37 recursos locais.
+
+Commit de integração: `34fce22`.
+
+### Integração da V1.5
+
+Merge iniciado após a integração da V1.3.
+
+Conflitos identificados:
+
+- index.html
+- src/app.js
+- PROGRESS.md
+- README.md
+- ROADMAP.md
+
+Estratégia de resolução:
+
+- Preservar os estilos da sincronização e dos moodboards.
+- Combinar os imports e controles de navegação.
+- Preservar a inicialização da sincronização.
+- Preservar o encerramento dos módulos ao navegar.
+- Manter o indicador de sincronização.
+- Incorporar a rota e o editor de moodboards.
+- Preservar integralmente a documentação histórica.
+- Manter os bancos IndexedDB independentes.
+- Não alterar a autenticação Google existente.
+
+### Validações pendentes
+
+- [ ] Concluir a resolução dos cinco conflitos.
+- [ ] Executar a suíte completa de testes.
+- [ ] Executar o build integrado.
+- [ ] Validar o portal e a navegação.
+- [ ] Validar todas as ferramentas originais.
+- [ ] Validar o acervo inteligente.
+- [ ] Validar a importação em lote.
+- [ ] Finalizar as tags inteligentes individuais.
+- [ ] Validar a sincronização com OAuth real.
+- [ ] Validar conflitos entre dispositivos.
+- [ ] Validar backups e recuperação.
+- [ ] Validar criação e edição de moodboards.
+- [ ] Validar importação de referências.
+- [ ] Validar exportação PNG e JPEG.
+- [ ] Validar persistência dos moodboards.
+- [ ] Validar utilização no Procreate.
+- [ ] Testar computador, iPad e celular.
+- [ ] Validar atualização e funcionamento do PWA.
+- [ ] Revisar e aprovar a publicação.
+
+### Limites da integração
+
+Os moodboards permanecem com armazenamento local
+independente nesta etapa.
+
+A sincronização dos moodboards e de seus recursos
+binários pelo Google Drive será desenvolvida
+posteriormente.
+
+A branch main permanece preservada.
+
+Nenhuma publicação será realizada antes da
+validação e aprovação do autor.

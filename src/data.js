@@ -34,7 +34,7 @@ async function transact(stores, mode, callback) {
         }
     });
 }
-export const db = {
+export const localDB = {
     async list(kind) {
         return transact(kind, 'readonly', (tx, done) => {
             const req = tx.objectStore(kind).getAll();
@@ -128,3 +128,10 @@ export function restorePreferences(data) {
         if (!Object.hasOwn(data, k))
             localStorage.removeItem(prefix + k);
 }
+
+// V1.3 adapter: views capture their account so delayed saves cannot cross accounts.
+let activeBackend;
+export function useBackend(value) { activeBackend = value; }
+export function captureDB() { return activeBackend?.scope?.() || activeBackend || localDB; }
+export const db = Object.fromEntries(['list', 'save', 'remove', 'dump', 'restore'].map(method =>
+    [method, (...args) => (activeBackend || localDB)[method](...args)]));

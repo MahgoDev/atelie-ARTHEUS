@@ -1,5 +1,6 @@
 
 import { types } from './collection.js';
+import { readThumbnail, writeThumbnail } from './cache.js';
 
 
 /* ========================================
@@ -183,7 +184,7 @@ export async function validateFile(file) {
    REDIMENSIONAMENTO DE IMAGENS
    ======================================== */
 
-export async function resizeImage(blob, maxSide) {
+export async function resizeImage(blob, maxSide, thumbnail = false) {
 
     const url = URL.createObjectURL(blob);
 
@@ -236,7 +237,7 @@ export async function resizeImage(blob, maxSide) {
             canvas.toBlob(
                 resolve,
 
-                blob.type === 'image/jpeg'
+                !thumbnail && blob.type === 'image/jpeg'
                     ? 'image/jpeg'
                     : 'image/webp',
 
@@ -264,6 +265,110 @@ export async function resizeImage(blob, maxSide) {
     }
 }
 
+
+// Originais privados: cache por sessão, limitado a 64 MiB e 8 arquivos.
+const originalCaches = new WeakMap();
+const ORIGINAL_LIMIT = 64 * 1024 * 1024;
+export async function loadOriginal(collection, work) {
+    const owner = collection.api.signal;
+    owner.throwIfAborted();
+    const key = cacheKey(work);
+    if (!key) return collection.image(work, owner);
+    let cache = originalCaches.get(owner);
+    if (!cache) {
+        cache = { items: new Map(), jobs: new Map(), bytes: 0 };
+        originalCaches.set(owner, cache);
+        owner.addEventListener('abort', () => {
+            cache.items.clear(); cache.jobs.clear(); cache.bytes = 0;
+            originalCaches.delete(owner);
+        }, { once: true });
+    }
+    if (cache.jobs.has(key)) return cache.jobs.get(key);
+    const job = (async () => {
+        // Mesmo em cache, confirme propriedade, privacidade e versão.
+        const cached = cache.items.get(key);
+        if (cached) {
+            await collection.artwork(work, work.version);
+            owner.throwIfAborted();
+            if (cache.items.has(key)) {
+                cache.items.delete(key); cache.items.set(key, cached);
+            }
+            return cached;
+        }
+        const blob = await collection.image(work, owner);
+        owner.throwIfAborted();
+        if (blob.size <= ORIGINAL_LIMIT) {
+            cache.items.set(key, blob); cache.bytes += blob.size;
+            while (cache.bytes > ORIGINAL_LIMIT || cache.items.size > 8) {
+                const oldest = cache.items.keys().next().value;
+                cache.bytes -= cache.items.get(oldest).size;
+                cache.items.delete(oldest);
+            }
+        }
+        return blob;
+    })();
+    cache.jobs.set(key, job);
+    try { return await job; }
+    finally { if (cache.jobs.get(key) === job) cache.jobs.delete(key); }
+}
+
+// Uma tarefa por obra/versão e sessão, inclusive entre galerias.
+const thumbnailJobs = new WeakMap();
+const remoteReady = new WeakMap();
+function sessionMap(container, owner) {
+    let map = container.get(owner);
+    if (!map) { map = new Map(); container.set(owner, map); }
+    return map;
+}
+
+export async function prepareThumbnail(collection, work, original) {
+    const owner = collection.api.signal;
+    owner.throwIfAborted();
+    const key = cacheKey(work);
+    const jobs = sessionMap(thumbnailJobs, owner);
+    if (jobs.has(key)) return jobs.get(key);
+    const ready = sessionMap(remoteReady, owner);
+    const job = (async () => {
+        const cache = getCache(owner);
+        await collection.artwork(work, work.version);
+        let thumb = getCached(cache, key) || await readThumbnail(collection.api, work);
+        if (!thumb && original) thumb = await resizeImage(original, THUMB_SIZE, true);
+        if (!thumb) {
+            try {
+                thumb = await collection.readRemoteThumbnail(work);
+                if (thumb) { await validateFile(thumb); ready.set(key, true); }
+            } catch { thumb = null; }
+        }
+        owner.throwIfAborted();
+        if (!thumb) thumb = await resizeImage(await loadOriginal(collection, work), THUMB_SIZE, true);
+        owner.throwIfAborted();
+        saveCached(cache, key, thumb);
+        void writeThumbnail(collection.api, work, thumb);
+        return thumb;
+    })();
+    jobs.set(key, job);
+    try { return await job; } finally { if (jobs.get(key) === job) jobs.delete(key); }
+}
+
+const remoteJobs = new WeakMap();
+export async function persistRemoteThumbnail(collection, work, thumb) {
+    const owner = collection.api.signal;
+    if (owner.aborted) return false;
+    const key = cacheKey(work);
+    const ready = sessionMap(remoteReady, owner);
+    if (ready.has(key)) return true;
+    const jobs = sessionMap(remoteJobs, owner);
+    if (jobs.has(key)) return jobs.get(key);
+    const job = (async () => {
+        try {
+            const ok = await collection.saveRemoteThumbnail(work, thumb);
+            if (ok) ready.set(key, true);
+            return ok;
+        } catch { return false; }
+    })();
+    jobs.set(key, job);
+    try { return await job; } finally { if (jobs.get(key) === job) jobs.delete(key); }
+}
 
 /* ========================================
    CARREGAMENTO INTELIGENTE DAS MINIATURAS
@@ -388,36 +493,10 @@ export function observeImages(
              * ainda não estiver disponível no cache.
              */
 
-            const blob = await collection.image(
-                s.work,
-                controller.signal
-            );
-
-            controller.signal.throwIfAborted();
-
-            if (!isCurrent() || !s.visible) {
-                return;
-            }
-
-            const thumb = await resizeImage(
-                blob,
-                THUMB_SIZE
-            );
-
-            controller.signal.throwIfAborted();
-
-            if (!isCurrent() || !s.visible) {
-                return;
-            }
-
-            /*
-             * Guarda a miniatura para reutilização
-             * nas capas e nas próximas galerias.
-             */
-
-            saveCached(cache, key, thumb);
-
-            show(el, s, thumb);
+            const thumb = await prepareThumbnail(collection, s.work);
+            if (isCurrent() && s.visible && !controller.signal.aborted) show(el, s, thumb);
+            // Não bloqueia a exibição. Mantém a fila limitada durante a migração.
+            await persistRemoteThumbnail(collection, s.work, thumb);
 
         } catch {
 

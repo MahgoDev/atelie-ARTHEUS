@@ -1,5 +1,5 @@
 import { fields } from './content.js';
-import { kinds, schemaVersion, db, preferences, pref, setPref, restorePreferences } from './data.js';
+import { kinds, schemaVersion, captureDB, preferences, pref, setPref, restorePreferences } from './data.js';
 import { heading, btn, download, toast } from './ui.js';
 const plain = x => x !== null && typeof x === 'object' && !Array.isArray(x);
 const str = x => typeof x === 'string';
@@ -42,6 +42,7 @@ export function validateBackup(data) {
     return data;
 }
 export function settings(root, theme) {
+    const db = captureDB();
     root.innerHTML = heading('Ateliê', 'Configurações', 'Escolha o papel do seu grimório e cuide dos registros que vivem neste navegador.') + `<section class="panel"><h2>Aparência</h2><label>Tema<select id="theme-choice"><option value="night">Grimório Noturno</option><option value="paper">Grimório de Papel</option></select></label></section>
  <section class="panel"><h2>Backup do Ateliê</h2><p>Fichas, avaliações, reflexões, ideias e favoritos ficam neste navegador e dispositivo. A limpeza dos dados do site pode apagá-los. Exporte uma cópia para guardar seus registros ou levá-los a outro aparelho.</p><div class="actions">${btn('download', 'Exportar backup JSON', 'export', true)}<label class="btn file-input">Importar backup<input type="file" accept="application/json,.json" id="import-backup"></label></div><p id="backup-state" role="status"></p></section><section class="panel"><h2>Instalar o Ateliê</h2><p>No Safari do iPhone ou iPad, abra o menu de compartilhamento e escolha a opção de adicionar à Tela de Início. No computador, use a opção de instalar do navegador, quando disponível. Depois do primeiro carregamento completo, os módulos ficam disponíveis offline.</p></section>`;
     const sel = root.querySelector('#theme-choice');
