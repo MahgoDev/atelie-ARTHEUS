@@ -64,7 +64,10 @@ try {
     click('confirm'); await until(() => recordCount('a') === 1 && !sync.working, 'migração');
     assert((await new SyncStore().read('google:a')).migrationBackup.records.sheet.length === 1, 'backup migração');
     assert((await sync.store.read('local')).migrationBackup === null, 'backup privado oculto na área local');
-    location.hash = '#/ficha/legacy'; await until(() => document.querySelector('#sheet-form'), 'editor');
+    location.hash = '#/ficha/legacy';
+    await until(() => document.querySelector('a[href="#/ficha/legacy/editar"]'), 'consulta');
+    document.querySelector('a[href="#/ficha/legacy/editar"]').click();
+    await until(() => document.querySelector('#sheet-form'), 'editor');
     const input = document.querySelector('input[name=title]'); input.value = 'Editar no navegador'; input.dispatchEvent(new Event('input', { bubbles: true }));
     await until(async () => (await db.list('sheet'))[0].title === 'Editar no navegador', 'salvamento real');
     await sync.sync(); assert(recordCount('a') === 2, 'edição incremental');
