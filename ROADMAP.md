@@ -14,7 +14,12 @@
 | V1.3 | Ateliê Conectado | Incorporada à branch de integração |
 | V1.4 | Projetos Criativos | Planejada |
 | V1.5 | Moodboards | Em integração |
+| V1.5.1 | Refinamento Criativo | Validado com ressalvas |
+| V1.5.2 | Refinamento de experiência | Implementação em validação |
 | V1.6 | Personagens e Vínculos | Planejada |
+| V1.7 | Identidade do Artista | Planejada |
+| V1.8 | Referências Conectadas | Viabilidade a avaliar |
+| V1.9 | Moodboards Conectados | Planejada |
 | V3.0 | Oráculo Integrado | Planejamento futuro |
 
 ---
@@ -88,7 +93,7 @@ Esta é a versão pública de referência durante a integração.
 
 ### Pendente
 
-- [ ] Tags inteligentes no cadastro individual.
+- [x] Botão Adicionar obra unificado para uma ou várias imagens (6 verificações manuais aprovadas).
 - [ ] Tags inteligentes na edição de obras.
 - [ ] Validação específica do cache de metadados.
 - [ ] Testes finais de desempenho.
@@ -198,7 +203,7 @@ Ferramenta dedicada à composição de referências visuais.
 
 ### Pendente
 
-- [ ] Concluir a integração com V1.2 e V1.3.
+- [x] Integrar o código com V1.2 e V1.3; validação funcional pendente.
 - [ ] Validar o editor integrado.
 - [ ] Validar gestos no iPad.
 - [ ] Validar Apple Pencil.
@@ -297,9 +302,9 @@ Branch:
 - [x] Build da V1.2 + V1.3.
 - [x] Commit da primeira integração.
 - [x] Início do merge da V1.5.
-- [ ] Concluir resolução dos conflitos.
-- [ ] Executar testes das três versões.
-- [ ] Executar build integrado.
+- [x] Concluir resolução dos conflitos.
+- [x] Executar testes das três versões (74 aprovados, 2 ignorados, antes dos refinamentos).
+- [x] Executar build integrado (52 recursos, antes dos refinamentos).
 - [ ] Finalizar funcionalidades pendentes da V1.2.
 - [ ] Validar todas as ferramentas no navegador.
 - [ ] Validar dispositivos físicos.
@@ -319,3 +324,32 @@ Branch:
 
 O histórico detalhado e os resultados dos testes
 estão disponíveis em [PROGRESS.md](PROGRESS.md).
+
+
+## V1.5.1 — Refinamento Criativo
+
+- Seletor HEX, impressão temática e PNG da ficha.
+- Biblioteca local compartilhada de paletas e extração de referência.
+- Mesa expansível, exportação do quadro ou de todos os elementos.
+- Propriedades contextuais e colagem de imagens.
+- Validação funcional e testes após os refinamentos pendentes.
+
+## V1.7 — Identidade do Artista
+
+Perfil editável, foto, biografia, links Instagram, X/Twitter, ArtStation e outros. Eventual perfil público separado do conteúdo privado, mediante autorização.
+
+## V1.8 — Referências Conectadas
+
+Avaliar API oficial do Pinterest, autorização, leitura de pastas/Pins e importação de referências. Não armazenar segredos no cliente estático. Sincronização automática depende de viabilidade e permissões.
+
+## V1.9 — Moodboards Conectados
+
+Sincronização de documentos, imagens e paletas entre dispositivos pelo Drive, com migração, isolamento de contas, conflitos e backups. A biblioteca de paletas da V1.5.1 permanece local até esta integração.
+
+## V1.5.2 — Refinamento de experiência
+
+- Importações consecutivas, com diagnóstico individual de arquivos recusados.
+- Consulta de fichas e salvamento com retorno à biblioteca.
+- Página independente de paletas e carregamento por seleção.
+- Moodboards: dimensões na criação, edição de texto no quadro, controles diretos, propriedades recolhíveis e download em um clique.
+- Testes funcionais e publicação pendentes.

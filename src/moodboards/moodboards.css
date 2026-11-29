@@ -42,3 +42,15 @@
 .mb-editor button:disabled { opacity:.45; }
 @media (max-width:1100px) { .mb-workspace { grid-template-columns:minmax(0,1fr); } .mb-inspector { max-height:none; } .mb-stage { height:60vh; min-height:350px; } }
 @media (max-width:600px) { .mb-toolbar { gap:.35rem; } .mb-toolbar .btn { flex-grow:1; } .mb-stage { height:55vh; min-height:320px; } .mb-library-filters { display:block; } .mb-inspector .mb-fields { grid-template-columns:1fr 1fr; } }
+
+/* V1.5.2 — edição direta */
+.mb-direct-toolbar { position:absolute; top:8px; left:8px; right:8px; z-index:3; max-height:40%; overflow:auto; display:flex; gap:.5rem; flex-wrap:wrap; align-items:center; padding:.65rem; border:1px solid var(--line); border-radius:10px; background:var(--surface); }
+.mb-direct-toolbar[hidden] { display:none; }
+.mb-direct-toolbar label { flex-direction:row; align-items:center; gap:.4rem; font-size:.8rem; }
+.mb-direct-toolbar input[type=color] { width:42px; height:42px; cursor:pointer; }
+.mb-direct-toolbar input[type=number] { width:75px; }
+.mb-direct-toolbar input[type=range] { width:90px; }
+.mb-direct-toolbar select { width:auto; }
+.mb-direct-colors { display:flex; gap:.2rem; flex-wrap:wrap; }
+.mb-inline-text { position:absolute; z-index:4; margin:0; padding:4px; border:2px solid #d7b8e5; border-radius:0; outline:0; resize:none; min-height:0; min-width:0; max-width:none; max-height:none; line-height:1.25; }
+.palette-page-editor { width:100%; max-height:none; overflow:visible; }

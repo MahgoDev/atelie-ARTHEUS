@@ -1,7 +1,7 @@
 import { contains, localPoint, worldPoint, toDocument, toScreen, zoomAt, clamp } from './geometry.js';
 import { ordered } from './model.js';
 export function interactions(canvas, editor, signal) {
-    const pointers = new Map(); let gesture = null;
+    const pointers = new Map(); let gesture = null, lastTap = null;
     const point = e => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
     const pair = () => [...pointers.values()].slice(0, 2);
     const center = ([a, b]) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
@@ -61,6 +61,8 @@ export function interactions(canvas, editor, signal) {
         editor.preview = next; editor.draw();
     }, { signal });
     const end = e => {
+        const p=point(e), tap=e.pointerType==='touch' && e.type==='pointerup' && gesture?.type==='move' && !editor.preview && pointers.size===1;
+        if(tap){const now=performance.now();if(lastTap && now-lastTap.time<350 && Math.hypot(p.x-lastTap.x,p.y-lastTap.y)<24){lastTap=null;editor.editTextAt(p);}else lastTap={...p,time:now};}else lastTap=null;
         pointers.delete(e.pointerId);
         if (e.type !== 'pointercancel' && editor.preview) editor.commit(editor.preview);
         editor.preview = null; gesture = null; editor.draw();

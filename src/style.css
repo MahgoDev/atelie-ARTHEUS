@@ -1153,3 +1153,241 @@ dialog .nav-group a {
   }
 }
 
+
+/* ==========================================
+   V1.5.1 — EDITOR DE PALETAS DA FICHA
+   ========================================== */
+
+.sheet-swatch {
+    display: flex;
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: 7px;
+    padding: 7px;
+    border-radius: 9px;
+    background: var(--surface2);
+}
+
+.sheet-color-picker {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    cursor: pointer;
+}
+
+.sheet-color-picker input[type="color"] {
+    width: 42px;
+    height: 40px;
+    padding: 0;
+    border: 0;
+    cursor: pointer;
+}
+
+.sheet-color-picker span {
+    font-size: 10px;
+    color: var(--muted);
+}
+
+.sheet-swatch input.sheet-hex {
+    width: 100px;
+    min-width: 0;
+    font-family: monospace;
+    text-transform: uppercase;
+    text-align: center;
+    padding: 8px;
+}
+
+.sheet-hex[aria-invalid="true"] {
+    border-color: #cf717a !important;
+}
+
+.sheet-swatch button {
+    min-width: 34px;
+    min-height: 40px;
+    border-radius: 6px;
+}
+
+.sheet-swatch button:hover {
+    background: var(--active);
+}
+
+
+/* ==========================================
+   V1.5.1 — EXPORTAÇÃO VISUAL DA FICHA
+   ========================================== */
+
+.print-sheet[data-export-theme="night"] {
+    --sheet-bg: #16131d;
+    --sheet-surface: #201b28;
+    --sheet-text: #f4eee8;
+    --sheet-muted: #b9afbe;
+    --sheet-accent: #d7b8e5;
+    --sheet-gold: #d4b787;
+    --sheet-line: #403644;
+}
+
+.print-sheet[data-export-theme="paper"] {
+    --sheet-bg: #f5eee6;
+    --sheet-surface: #fff9f2;
+    --sheet-text: #342239;
+    --sheet-muted: #635866;
+    --sheet-accent: #754477;
+    --sheet-gold: #825d38;
+    --sheet-line: #cbbdc6;
+}
+
+.sheet-export-header {
+    padding: 10px 0 24px;
+    border-bottom: 1px solid var(--sheet-gold);
+    margin-bottom: 22px;
+}
+
+.sheet-export-brand {
+    font-family: Georgia, serif;
+    font-size: 13pt;
+    letter-spacing: 0.15em;
+    color: var(--sheet-gold);
+    margin-bottom: 20px;
+}
+
+.sheet-export-kicker {
+    font-size: 9pt;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: var(--sheet-muted);
+    margin-bottom: 8px;
+}
+
+.sheet-export-header h1 {
+    font-size: 28pt;
+    color: var(--sheet-text);
+    overflow-wrap: anywhere;
+}
+
+.sheet-export-panel {
+    background: var(--sheet-surface);
+    border: 1px solid var(--sheet-line);
+    border-radius: 9px;
+    padding: 18px;
+    margin: 16px 0;
+}
+
+.sheet-export-panel h2 {
+    color: var(--sheet-text);
+    font-family: Georgia, serif;
+    font-size: 18pt;
+    margin-bottom: 18px;
+    break-after: avoid;
+}
+
+.sheet-export-field {
+    margin: 15px 0;
+}
+
+.sheet-export-field h3 {
+    font-family: 'Segoe UI', sans-serif;
+    font-size: 10pt;
+    font-weight: 600;
+    color: var(--sheet-accent);
+    margin-bottom: 6px;
+    break-after: avoid;
+}
+
+.sheet-export-palette {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 15px;
+}
+
+.sheet-export-color {
+    width: 74px;
+    text-align: center;
+    break-inside: avoid;
+}
+
+.sheet-export-color span {
+    display: block;
+    height: 46px;
+    border: 1px solid var(--sheet-line);
+    border-radius: 4px;
+    margin-bottom: 5px;
+}
+
+.sheet-export-color small {
+    font-size: 9pt;
+    color: var(--sheet-text);
+}
+
+.sheet-export-footer {
+    border-top: 1px solid var(--sheet-line);
+    color: var(--sheet-gold);
+    padding-top: 16px;
+    margin-top: 26px;
+    text-align: center;
+    font-family: Georgia, serif;
+    font-style: italic;
+    font-size: 11pt;
+}
+
+
+/* Impressão com identidade visual do Ateliê */
+
+@media print {
+
+    .print-sheet[data-export-theme] {
+
+        display: block;
+        padding: 25px;
+
+        background: var(--sheet-bg);
+        color: var(--sheet-text);
+
+        font-family: 'Segoe UI', sans-serif;
+        font-size: 11pt;
+        line-height: 1.55;
+
+        white-space: normal;
+
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+    }
+
+    .print-sheet[data-export-theme] p {
+
+        color: var(--sheet-text);
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+    }
+
+    .print-sheet .sheet-export-panel {
+
+        break-inside: auto;
+    }
+
+    .print-sheet .sheet-export-header {
+
+        break-inside: avoid;
+    }
+
+    .print-sheet .sheet-export-palette {
+
+        break-inside: avoid;
+    }
+}
+
+/* Biblioteca local de paletas */
+.artheus-palettes { width:min(620px,94vw); max-height:90dvh; overflow:auto; }
+.artheus-palettes label { margin-block:12px; }
+.palette-library-colors { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:8px; margin-top:12px; }
+.palette-library-swatch input[type=text] { min-width:0; font-family:monospace; }
+.palette-library-swatch input[type=color] { flex:none; }
+.palette-library-swatch input[aria-invalid=true] { border-color:#cf717a; }
+
+/* V1.5.2 — consulta da ficha */
+.sheet-read { display:block; background:var(--sheet-bg); color:var(--sheet-text); padding:clamp(16px,4vw,42px); border:1px solid var(--sheet-line); border-radius:12px; margin-top:20px; }
+.sheet-read p { white-space:pre-wrap; overflow-wrap:anywhere; color:var(--sheet-text); }
+@media print { body:has(>.print-sheet) .sheet-read { display:none!important; } }
+
+.print-sheet.sheet-read { --sheet-bg:var(--bg); --sheet-surface:var(--surface); --sheet-text:var(--text); --sheet-muted:var(--muted); --sheet-accent:var(--accent); --sheet-gold:var(--gold); --sheet-line:var(--line); }

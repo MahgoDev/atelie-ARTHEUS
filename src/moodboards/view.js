@@ -1,6 +1,6 @@
 import { esc, heading } from '../ui.js';
 import { store } from './storage.js';
-import { categories, duplicateBoard } from './model.js';
+import { categories, duplicateBoard, dimensions } from './model.js';
 import { templates, fromTemplate } from './templates.js';
 import { Editor } from './editor.js';
 import { importBackup } from './backup.js';
@@ -11,7 +11,7 @@ export function mountMoodboards(root, id) {
     const fail = e => { if (!alive) return; const status = root.querySelector('[data-library-status]'); if (status) status.textContent = e.message; else root.textContent = e.message || 'Não foi possível abrir seus moodboards.'; };
     const run = fn => fn().catch(fail);
     const thumbnail = async board => {
-        try { const blob = await exportImage(board, store, { width: 384, height: 288 }); await store.thumbnail(board.id, board.revision, blob); } catch { /* Missing thumbnail never hides the document. */ }
+        try { const blob = await exportImage(board, store, { width: 384, height: 288, area: 'all' }); await store.thumbnail(board.id, board.revision, blob); } catch { /* Missing thumbnail never hides the document. */ }
     };
     async function library() {
         const rows = await store.list(); if (!alive) return;
@@ -38,12 +38,15 @@ export function mountMoodboards(root, id) {
         for (const selector of ['[data-search]', '[data-category]', '[data-favorites]']) root.querySelector(selector).addEventListener('input', () => run(refresh));
         root.querySelector('[data-new]').onclick = () => {
             const dialog = root.querySelector('dialog');
-            dialog.innerHTML = `<h2>Uma nova mesa de referências</h2><form><label>Título<input name="title" required maxlength="180" value="Meu moodboard"></label><label>Descrição<textarea name="description" maxlength="6000"></textarea></label><label>Categoria<input name="category" list="mb-new-categories" maxlength="100" value="Moodboard livre"></label><datalist id="mb-new-categories">${categories.map(c => `<option value="${esc(c)}"></option>`).join('')}</datalist><label>Ponto de partida<select name="template">${Object.keys(templates).map(t => `<option>${esc(t)}</option>`).join('')}</select></label><p>Os modelos são sugestões inteiramente editáveis.</p><div class="actions"><button class="btn primary" type="submit">Criar moodboard</button><button class="btn" type="button" data-cancel>Cancelar</button></div><p role="status"></p></form>`;
+            dialog.innerHTML = `<h2>Uma nova mesa de referências</h2><form><label>Título<input name="title" required maxlength="180" value="Meu moodboard"></label><label>Descrição<textarea name="description" maxlength="6000"></textarea></label><label>Categoria<input name="category" list="mb-new-categories" maxlength="100" value="Moodboard livre"></label><datalist id="mb-new-categories">${categories.map(c => `<option value="${esc(c)}"></option>`).join('')}</datalist><label>Ponto de partida<select name="template">${Object.keys(templates).map(t => `<option>${esc(t)}</option>`).join('')}</select></label><label>Formato<select data-size><option value="2048,2732">iPad vertical · 2048 × 2732</option><option value="2732,2048">iPad horizontal · 2732 × 2048</option><option value="1920,1080">Desktop Full HD</option><option value="3840,2160">Desktop 4K</option><option value="1080,1350">Instagram retrato</option><option value="1080,1920">Stories</option><option value="2048,2048">Quadrado</option><option value="custom">Personalizado</option></select></label><div class="mb-fields"><label>Largura (px)<input name="width" type="number" min="64" max="8192" required value="2048"></label><label>Altura (px)<input name="height" type="number" min="64" max="8192" required value="2732"></label></div><p>O quadro define a exportação; a mesa continua expansível. Confira a resolução do seu aparelho.</p><div class="actions"><button class="btn primary" type="submit">Criar moodboard</button><button class="btn" type="button" data-cancel>Cancelar</button></div><p role="status"></p></form>`;
+            const size=dialog.querySelector('[data-size]'), form=dialog.querySelector('form');
+            size.onchange=()=>{ if(size.value!=='custom') { const [w,h]=size.value.split(','); form.elements.width.value=w; form.elements.height.value=h; } };
+            for(const name of ['width','height']) form.elements[name].oninput=()=>size.value='custom';
             dialog.querySelector('[data-cancel]').onclick = () => dialog.close();
             dialog.querySelector('form').onsubmit = async e => {
                 e.preventDefault(); const submit = dialog.querySelector('[type=submit]'); submit.disabled = true;
                 try {
-                    const values = Object.fromEntries(new FormData(e.target)), board = await store.save(fromTemplate(values.template, { title: values.title.trim(), description: values.description, category: values.category || categories[0] }));
+                    const values = Object.fromEntries(new FormData(e.target)), board = await store.save(fromTemplate(values.template, { title: values.title.trim(), description: values.description, category: values.category || categories[0], ...dimensions(Number(values.width),Number(values.height)) }));
                     await thumbnail(board); if (!alive) return; dialog.close(); location.hash = '/moodboards/' + board.id;
                 } catch (error) { dialog.querySelector('[role=status]').textContent = error.message; submit.disabled = false; }
             }; dialog.showModal();

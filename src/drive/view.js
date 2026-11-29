@@ -154,8 +154,7 @@ export function mountAcervo(root) {
         else {
             target.innerHTML = `<div class="actions">${button('back', '← Galerias')}${button('edit-gallery', 'Editar galeria')}</div>
         <div class="section-title drive-title"><div><h2>${esc(g.name)}</h2><p>${esc(g.description || '')}</p></div><div class="actions">
-    ${button('upload', 'Adicionar obra', true)}
-    ${button('batch-upload', 'Importar várias obras')}
+    ${button('batch-upload', 'Adicionar obra', true)}
 </div></div>
         <div class="drive-filters"><label>Pesquisar<input id="drive-search" type="search" value="${esc(search)}" placeholder="Título ou tag"></label><label>Status<select id="drive-filter"><option value="">Todos</option>${states.map(s => option(s, s, status)).join('')}</select></label><label>Data da obra<select id="drive-order">${option('desc', 'Mais recentes', order)}${option('asc', 'Mais antigas', order)}</select></label><label class="check"><input type="checkbox" id="drive-favs" ${favorites ? 'checked' : ''}>Favoritas</label></div><div data-works></div>`;
             paintWorks();
@@ -337,6 +336,130 @@ export function mountAcervo(root) {
             };
     }
 
+
+    function mountTagEditor(d, initialTags = []) {
+        let tags = [...initialTags];
+
+        const tagInput = d.el.querySelector('[data-edit-tag-input]');
+        const tagChips = d.el.querySelector('[data-edit-tag-chips]');
+        const tagHistory = d.el.querySelector('#edit-tag-history');
+        const feedback = d.el.querySelector('[data-edit-tag-feedback]');
+        const lastButton = d.el.querySelector('[data-edit-tag-last]');
+
+        const newest = [...data.works].sort((a, b) =>
+            String(b.createdTime || '').localeCompare(
+                String(a.createdTime || '')
+            )
+        )[0];
+
+        const lastTags =
+            batchLastTags ?? newest?.info?.tags ?? [];
+
+        const known = new Set(
+            data.works.flatMap(w => w.info?.tags || [])
+        );
+
+        const tagKey = t => t.toLocaleLowerCase('pt-BR');
+
+        function renderTags() {
+            tagChips.replaceChildren();
+
+            tags.forEach(tag => {
+                const chip = document.createElement('button');
+
+                chip.type = 'button';
+                chip.className = 'batch-chip';
+                chip.textContent = tag + ' ×';
+
+                chip.setAttribute(
+                    'aria-label',
+                    'Remover tag ' + tag
+                );
+
+                chip.onclick = () => {
+                    tags = tags.filter(t => t !== tag);
+                    feedback.textContent = '';
+                    renderTags();
+                };
+
+                tagChips.append(chip);
+            });
+
+            tagHistory.replaceChildren(
+                ...[...known]
+                    .sort((a, b) => a.localeCompare(b, 'pt-BR'))
+                    .map(tag => {
+                        const option = document.createElement('option');
+                        option.value = tag;
+                        return option;
+                    })
+            );
+
+            lastButton.disabled = !lastTags.length;
+        }
+
+        function addTags(values) {
+            const next = [...tags];
+
+            for (const value of values) {
+                const tag = value.trim();
+
+                if (!tag) continue;
+
+                if (next.some(t => tagKey(t) === tagKey(tag)))
+                    continue;
+
+                if (tag.length > 60 || next.length >= 30) {
+                    feedback.textContent =
+                        'Limite de 30 tags, com até 60 caracteres cada.';
+
+                    return false;
+                }
+
+                next.push(tag);
+            }
+
+            tags = next;
+            tags.forEach(tag => known.add(tag));
+
+            feedback.textContent = '';
+            renderTags();
+
+            return true;
+        }
+
+        function commitTag() {
+            if (!addTags(tagInput.value.split(',')))
+                return false;
+
+            tagInput.value = '';
+            return true;
+        }
+
+        d.el.querySelector('[data-edit-tag-add]').onclick =
+            commitTag;
+
+        tagInput.onkeydown = e => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                commitTag();
+            }
+        };
+
+        lastButton.onclick = () => addTags(lastTags);
+
+        renderTags();
+
+        return {
+            read() {
+                if (!commitTag()) return null;
+                return [...tags];
+            }
+        };
+    }
+
+
+
     function workForm(work) {
         const info = work?.info || {}, today = new Date();
         const localDate = new Date(today.getTime() - today.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
@@ -344,7 +467,44 @@ export function mountAcervo(root) {
       ${work ? '' : `<label>Imagem · até 32 MB<input required type="file" name="file" accept="image/png,image/jpeg,image/webp"></label><img class="upload-preview" hidden alt="Pré-visualização da obra"><label>Arquivo a enviar<select name="mode"><option value="original">Imagem original</option><option value="optimized">Otimizada · até 2560 px</option></select></label>`}
       <div class="fields"><label>Título<input name="title" required maxlength="180" value="${esc(work?.name)}"></label><label>Galeria<select name="gallery">${data.galleries.map(g => option(g.id, g.name, work?.parents[0] || galleryId)).join('')}</select></label></div>
       <label>Descrição<textarea name="description" maxlength="3000">${esc(info.description)}</textarea></label>
-      <label>Tags, separadas por vírgula<input name="tags" value="${esc((info.tags || []).join(', '))}"></label>
+      
+      <div class="batch-tags">
+          <label>Tags da ilustração</label>
+
+          <div class="actions" data-edit-tag-chips></div>
+
+          <div class="actions">
+              <input
+                  type="text"
+                  data-edit-tag-input
+                  list="edit-tag-history"
+                  placeholder="Adicionar nova tag..."
+                  aria-label="Nova tag"
+                  maxlength="60"
+                  autocomplete="off"
+              >
+
+              <datalist id="edit-tag-history"></datalist>
+
+              <button
+                  type="button"
+                  class="btn"
+                  data-edit-tag-add
+              >Adicionar</button>
+          </div>
+
+          <button
+              type="button"
+              class="btn"
+              data-edit-tag-last
+          >Reutilizar últimas tags</button>
+
+          <small
+              data-edit-tag-feedback
+              role="status"
+          ></small>
+      </div>
+
       <div class="fields"><label>Data de criação<input type="date" name="date" required value="${esc(info.date || localDate)}"></label><label>Status<select name="status">${states.map(s => option(s, s, info.status || 'ideia')).join('')}</select></label></div>
       <label class="check"><input type="checkbox" name="favorite" ${info.favorite ? 'checked' : ''}>Favorita</label>
       <label>Anotações pessoais<textarea name="notes" maxlength="6000">${esc(info.notes)}</textarea></label>
@@ -355,6 +515,7 @@ export function mountAcervo(root) {
                 URL.revokeObjectURL(preview);
         };
         const form = d.el.querySelector('form'), file = form.elements.file;
+        const tagEditor = mountTagEditor(d, info.tags || []);
         if (file)
             file.onchange = async () => {
                 const n = ++selection;
@@ -390,8 +551,13 @@ export function mountAcervo(root) {
             };
         form.onsubmit = e => {
             e.preventDefault();
+            
+            const tags = tagEditor.read();
+            if (tags === null)
+                return;
             const f = Object.fromEntries(new FormData(form));
-            f.tags = f.tags.split(',').map(x => x.trim()).filter(Boolean);
+
+            f.tags = tags;
             f.favorite = form.elements.favorite.checked;
             if (work?.damaged && !confirm('Os metadados da obra estão incompletos. Substituí-los pelos valores deste formulário?'))
                 return;
@@ -567,7 +733,7 @@ export function mountAcervo(root) {
                 state.textContent = item.state === 'pending' && !started ? '' : item.message;
                 body.append(title, details, state);
                 row.append(thumb, body);
-                if (!locked && !started) {
+                if (!locked && ['pending', 'failed'].includes(item.state)) {
                     const remove = document.createElement('button');
                     remove.type = 'button'; remove.className = 'batch-remove'; remove.textContent = '×';
                     remove.setAttribute('aria-label', 'Remover ' + item.title);
@@ -577,11 +743,11 @@ export function mountAcervo(root) {
                 list.append(row);
                 item.statusElement = state;
             });
-            count.textContent = items.length ? items.length + ' arquivo(s) selecionado(s)' : 'Nenhum arquivo selecionado';
+            count.textContent = items.length ? items.filter(i=>i.state==='pending').length + ' pendente(s) · ' + items.filter(i=>i.state==='saved').length + ' salva(s)' : 'Nenhum arquivo selecionado';
             const pending = items.filter(i => i.state === 'pending').length;
             submit.textContent = 'Importar ' + pending + (pending === 1 ? ' ilustração' : ' ilustrações');
             submit.disabled = locked || !pending;
-            drop.disabled = locked || started;
+            drop.disabled = locked;
             updateProgress();
         }
 
@@ -596,7 +762,7 @@ export function mountAcervo(root) {
             locked = value;
             d.batchRunning = value;
             for (const field of form.elements) field.disabled = value;
-            input.disabled = value || started;
+            input.disabled = value;
             stop.hidden = !value;
             stop.disabled = false;
             renderTags();
@@ -604,19 +770,19 @@ export function mountAcervo(root) {
         }
 
         function addFiles(files) {
-            if (locked || started || !d.alive) return;
-            let rejected = 0;
+            if (locked || !d.alive) return;
+            const rejected = [];
             for (const file of files) {
-                if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || !file.size || file.size > 32 * 1024 * 1024) { rejected++; continue; }
+                if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || !file.size || file.size > 32 * 1024 * 1024) { rejected.push(file.name + ': ' + (!file.size ? 'arquivo vazio' : file.size > 32 * 1024 * 1024 ? 'excede 32 MB' : 'formato não reconhecido (' + (file.type || 'sem MIME') + ')')); continue; }
                 if (items.some(i => i.file.name === file.name && i.file.size === file.size && i.file.lastModified === file.lastModified)) continue;
-                items.push({file, title: file.name.replace(/\.[^.]+$/, '').slice(0, 180), url: URL.createObjectURL(file), state: 'pending', message: 'Aguardando envio.', progress: 0});
+                items.push({file, title: (file.name.replace(/\.[^.]+$/, '').trim() || 'Ilustração').slice(0, 180), url: URL.createObjectURL(file), state: 'pending', message: 'Aguardando envio.', progress: 0});
             }
-            feedback.textContent = rejected ? rejected + ' arquivo(s) ignorado(s): formato ou tamanho inválido.' : '';
+            feedback.textContent = rejected.join(' · ');
             renderItems();
         }
         drop.onclick = () => input.click();
         input.onchange = () => { addFiles(input.files); input.value = ''; };
-        d.el.addEventListener('dragover', e => { e.preventDefault(); if (!locked && !started) drop.classList.add('is-dragging'); });
+        d.el.addEventListener('dragover', e => { e.preventDefault(); if (!locked) drop.classList.add('is-dragging'); });
         d.el.addEventListener('dragleave', e => { if (!d.el.contains(e.relatedTarget)) drop.classList.remove('is-dragging'); });
         d.el.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('is-dragging'); if (drop.contains(e.target)) addFiles(e.dataTransfer?.files || []); });
         form.elements.gallery.onchange = renderItems;
@@ -703,15 +869,16 @@ export function mountAcervo(root) {
                             : 'failed', uncertain
                             ? 'Confira o Drive antes de reenviar. ' +
                                 explain(err)
-                            : explain(err));
+                            : 'Validação ou preparação: ' + explain(err));
                     }
                 }
             }
             finally {
                 if (d.alive && valid()) {
                     setLocked(false);
-                    // Não substituir os arquivos de um lote em andamento.
-                    input.disabled = true;
+                    // Permitir outro lote sem reenviar itens já concluídos.
+                    input.disabled = false;
+                    drop.querySelector('strong').textContent = 'Adicionar mais imagens';
                     const saved = items.filter(item => item.state === 'saved').length;
                     const remaining = items.filter(item => item.state === 'pending').length;
                     const failed = items.filter(item => item.state === 'failed').length;

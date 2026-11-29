@@ -48,10 +48,10 @@ export function paintElement(ctx, e, image) {
     ctx.restore();
 }
 /** Shared by previews and exports; coordinates always belong to the document. */
-export async function renderBoard(ctx, board, { getImage, release = () => {}, background = board.background } = {}) {
+export async function renderBoard(ctx, board, { getImage, release = () => {}, background = board.background, clip = true } = {}) {
     ctx.save();
     try {
-        ctx.beginPath(); ctx.rect(0, 0, board.width, board.height); ctx.clip();
+        if (clip) { ctx.beginPath(); ctx.rect(0, 0, board.width, board.height); ctx.clip(); }
         if (background !== 'transparent') { ctx.fillStyle = background; ctx.fillRect(0, 0, board.width, board.height); }
         for (const e of ordered(board)) {
             if (!e.visible) continue;

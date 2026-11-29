@@ -41,3 +41,15 @@ export function containImage(width, height, box) {
     const scale = Math.min(box.width / width, box.height / height);
     return { width: width * scale, height: height * scale, x: (box.width - width * scale) / 2, y: (box.height - height * scale) / 2 };
 }
+
+// A mesa pode mostrar elementos fora do quadro de exportação.
+export function compositionBounds(board) {
+    const boxes = board.elements.filter(e=>e.visible).map(bounds);
+    const left = Math.min(0,...boxes.map(b=>b.left)), top = Math.min(0,...boxes.map(b=>b.top));
+    const right = Math.max(board.width,...boxes.map(b=>b.right)), bottom = Math.max(board.height,...boxes.map(b=>b.bottom));
+    return {left,top,width:right-left,height:bottom-top};
+}
+export function fitComposition(board,width,height) {
+    const b=compositionBounds(board), view=fit(b,width,height);
+    return {...view,x:view.x-b.left*view.zoom,y:view.y-b.top*view.zoom};
+}

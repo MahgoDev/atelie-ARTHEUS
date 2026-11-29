@@ -18,6 +18,7 @@ import { sync } from './sync/runtime.js';
 import { mountSync, mountIndicator } from './sync/ui.js';
 
 // V1.5 — Moodboards
+import { mountPalettePage } from './palettes.js';
 import { mountMoodboards } from './moodboards/view.js';
 
 
@@ -43,7 +44,7 @@ Object.assign(names, {
 
 const navgroups = [
     ['Ateliê', ['portal', 'grimorio', 'magia', 'acervo']],
-    ['Criação', ['ficha', 'ideias', 'moodboards']],
+    ['Criação', ['ficha', 'ideias', 'moodboards', 'paletas']],
     ['Desenvolvimento', ['avaliacao', 'filtro']]
 ];
 
@@ -116,7 +117,7 @@ function shell() {
 
                 <span class="version">
                     Ateliê pessoal <b>·</b>
-                    v1.5 · integração
+                    v1.5.2 · integração
                 </span>
             </div>
         `;
@@ -479,7 +480,7 @@ async function render() {
 
     const hash = location.hash.replace(/^#\/?/, '');
 
-    const [key, rawId] = hash.split('/');
+    const [key, rawId, mode] = hash.split('/');
 
     let id;
 
@@ -518,6 +519,9 @@ async function render() {
         switch (route) {
 
             // V1.5 — Moodboards
+            case 'paletas':
+                mountPalettePage(view);
+                break;
             case 'moodboards':
 
                 leaveMoodboards =
@@ -563,7 +567,7 @@ async function render() {
 
             case 'ficha':
 
-                await sheets(view, id);
+                await sheets(view, id, mode);
 
                 break;
 
@@ -660,7 +664,7 @@ let syncReady = false;
 
 window.addEventListener('sync-context', () => {
 
-    if (syncReady) {
+    if (syncReady && !['moodboards','paletas'].includes(route)) {
         render();
     }
 });
